@@ -6,6 +6,18 @@ Build roads and homes, then keep everyone happy with power ⚡, water 💧, shop
 Bubbles above homes show what people need, and the hint card points at the button that fixes it.
 There is no way to lose: a grumpy town just asks for help.
 
+## Places to build
+Roads, homes, shops, parks, playgrounds 🛝, wind turbines ⚡, water towers 💧, schools 🏫, rescue stations 🚒, hospitals 🏥 and a fun fair 🎡.
+Bigger buildings unlock as the town grows.
+
+## Surprises and rescues
+- 🔥 Fires: tap the fire to spray water, or build a rescue station and a fire truck drives out.
+- 🤒 Sick people: build a hospital and an ambulance drives out to help.
+- ❄️ Winter: snow falls and covers the roads. Tap snowy roads to clear them, or let the rescue station's snow plows do it.
+
+## Adventures
+Four short missions from the start screen: ❄️ Snow storm, 🔥 Fire rescue, 🚑 Get well and 🛝 Kids' town.
+
 ## How to play
 - Pick a tool at the bottom, then tap the map to build. Drag to draw long roads.
 - 👆 Look: drag to move around, tap a building to see what it needs.

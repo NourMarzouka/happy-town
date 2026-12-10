@@ -138,6 +138,11 @@ function buildMesh(t, x, z) {
     case 'power': o = M.makeTurbine(); o.rotation.y = 0.6; break;
     case 'water': o = M.makeWaterTower(); break;
     case 'hall': o = M.makeTownHall(); break;
+    case 'play': o = M.makePlayground(); break;
+    case 'fun': o = M.makeFunFair(); break;
+    case 'school': o = M.makeSchool(); o.rotation.y = faceRoad(x, z); break;
+    case 'hospital': o = M.makeHospital(); o.rotation.y = faceRoad(x, z); break;
+    case 'rescue': o = M.makeRescueStation(); o.rotation.y = faceRoad(x, z); break;
     default:
       if (t.tree) {
         o = new THREE.Group();
@@ -179,7 +184,7 @@ function refreshTile(x, z, animate = false) {
 function refreshAround(x, z) {
   for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
     const t = S.inside(x + dx, z + dz) && S.get(state, x + dx, z + dz);
-    if (t && (t.t === 'road' || t.t === 'house' || t.t === 'shop')) refreshTile(x + dx, z + dz);
+    if (t && ['road', 'house', 'shop', 'school', 'hospital', 'rescue'].includes(t.t)) refreshTile(x + dx, z + dz);
   }
 }
 
@@ -188,6 +193,11 @@ function rebuildAll() {
   for (let i = 0; i < N * N; i++) if (bubbles[i]) { world.remove(bubbles[i]); bubbles[i] = null; }
   cars.forEach((c) => world.remove(c.mesh));
   cars.length = 0;
+  vehicles.forEach((v) => world.remove(v.mesh));
+  vehicles.length = 0;
+  assigned.clear();
+  fires.forEach((f) => world.remove(f));
+  fires.clear();
 }
 
 // ---------- bubbles (thought icons above buildings) ----------
@@ -217,13 +227,15 @@ function setBubble(x, z, emoji, height) {
 function heightOf(t) {
   if (t.t === 'house') return [0, 0.95, 1.25, 1.95][t.lvl || 1];
   if (t.t === 'shop') return 1.1;
+  if (t.t === 'hospital') return 1.5;
+  if (t.t === 'rescue') return 1.3;
   return 1;
 }
 
 function updateBubbles() {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const t = S.get(state, x, z);
-    if (t.t !== 'house' && t.t !== 'shop') { if (bubbles[S.idx(x, z)]) setBubble(x, z, null); continue; }
+    if (!['house', 'shop', 'school', 'hospital', 'rescue'].includes(t.t)) { if (bubbles[S.idx(x, z)]) setBubble(x, z, null); continue; }
     let e = null;
     if (t.problems && t.problems.length) e = S.PROBLEMS[t.problems[0]].emoji;
     else if (t.t === 'house' && t.happy >= 85 && (state.tick + x + z) % 9 === 0) e = '😊';
@@ -307,14 +319,15 @@ const overlay = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.96, 0.96).rota
 overlay.renderOrder = 2;
 overlay.visible = false;
 scene.add(overlay);
+const COVER = { power: [S.POWER_RADIUS, '#ffd23f'], water: [S.WATER_RADIUS, '#3fa9ff'], school: [S.SERVICE_RADIUS.school, '#ff9f43'], hospital: [S.SERVICE_RADIUS.hospital, '#ff6b81'], rescue: [S.SERVICE_RADIUS.rescue, '#ff4d4d'] };
 function showCoverage(type) {
-  if (type !== 'power' && type !== 'water') { overlay.visible = false; return; }
-  const r = type === 'power' ? S.POWER_RADIUS : S.WATER_RADIUS;
+  if (!COVER[type]) { overlay.visible = false; return; }
+  const r = COVER[type][0];
   const plants = [];
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (S.get(state, x, z).t === type) plants.push([x, z]);
   const m = new THREE.Matrix4();
   let n = 0;
-  overlay.material.color.set(type === 'power' ? '#ffd23f' : '#3fa9ff');
+  overlay.material.color.set(COVER[type][1]);
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     if (plants.some(([px, pz]) => Math.hypot(px - x, pz - z) <= r)) {
       m.makeTranslation(x - N / 2 + 0.5, 0.06, z - N / 2 + 0.5);
@@ -345,6 +358,248 @@ function floatEmoji(x, z, emoji, h = 1.1) {
   s.renderOrder = 11;
   scene.add(s);
   floaters.push({ s, life: 1.3 });
+}
+
+// ---------- fires, rescues and snow ----------
+const fires = new Map(); // tile index -> flame group
+const vehicles = [];
+const assigned = new Set(); // tiles a vehicle is already driving to
+
+function syncFires() {
+  for (let i = 0; i < N * N; i++) {
+    const t = state.grid[i];
+    const burning = t.fire > 0;
+    if (burning && !fires.has(i)) {
+      const f = M.makeFire();
+      const x = i % N, z = Math.floor(i / N);
+      f.position.copy(tilePos(x, z)).setY(heightOf(t) * 0.55);
+      world.add(f); fires.set(i, f);
+    } else if (!burning && fires.has(i)) {
+      world.remove(fires.get(i)); fires.delete(i);
+    }
+  }
+}
+
+// Find a way along roads from one building to another (breadth-first search)
+function roadPath(fx, fz, tx, tz) {
+  const starts = [], goals = new Set();
+  for (const [dx, dz] of DIRS) {
+    if (S.isRoad(state, fx + dx, fz + dz)) starts.push([fx + dx, fz + dz]);
+    if (S.isRoad(state, tx + dx, tz + dz)) goals.add(S.idx(tx + dx, tz + dz));
+  }
+  if (S.isRoad(state, tx, tz)) goals.add(S.idx(tx, tz));
+  if (!starts.length || !goals.size) return null;
+  const prev = new Map();
+  const q = [];
+  for (const st of starts) { prev.set(S.idx(st[0], st[1]), -1); q.push(st); }
+  while (q.length) {
+    const [x, z] = q.shift();
+    const k = S.idx(x, z);
+    if (goals.has(k)) {
+      const path = [];
+      for (let c = k; c !== -1; c = prev.get(c)) path.unshift([c % N, Math.floor(c / N)]);
+      return path;
+    }
+    for (const [dx, dz] of DIRS) {
+      const nx = x + dx, nz = z + dz;
+      if (S.isRoad(state, nx, nz) && !prev.has(S.idx(nx, nz))) { prev.set(S.idx(nx, nz), k); q.push([nx, nz]); }
+    }
+  }
+  return null;
+}
+
+function stations(type) {
+  const out = [];
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (S.get(state, x, z).t === type) out.push([x, z]);
+  return out;
+}
+const busy = (sx, sz) => vehicles.some((v) => v.from[0] === sx && v.from[1] === sz);
+
+function dispatch(kind, stationType, tx, tz) {
+  const r = S.SERVICE_RADIUS[stationType];
+  const list = stations(stationType)
+    .filter(([x, z]) => Math.hypot(x - tx, z - tz) <= r && !busy(x, z))
+    .sort((a, b) => Math.hypot(a[0] - tx, a[1] - tz) - Math.hypot(b[0] - tx, b[1] - tz));
+  for (const [sx, sz] of list) {
+    const path = roadPath(sx, sz, tx, tz);
+    if (!path) continue;
+    const mesh = M.makeVehicle(kind);
+    mesh.position.copy(tilePos(path[0][0], path[0][1]));
+    world.add(mesh);
+    vehicles.push({ kind, mesh, path, i: 0, p: 0, from: [sx, sz], target: [tx, tz], back: false, wait: 0 });
+    assigned.add(S.idx(tx, tz));
+    if (kind !== 'plow') sfx('siren');
+    return true;
+  }
+  return false;
+}
+
+function dispatchAll() {
+  for (let i = 0; i < N * N; i++) {
+    if (assigned.has(i)) continue;
+    const t = state.grid[i];
+    const x = i % N, z = Math.floor(i / N);
+    if (t.fire > 0) dispatch('truck', 'rescue', x, z);
+    else if (t.sick > 0) dispatch('ambulance', 'hospital', x, z);
+  }
+  if (state.winter || state.snowLevel > 0) {
+    // each free rescue station sends a snow plow to the snowiest nearby road
+    for (const [sx, sz] of stations('rescue')) {
+      if (busy(sx, sz)) continue;
+      let best = null, bd = 1e9;
+      for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+        const t = S.get(state, x, z);
+        if (t.t !== 'road' || (t.snow || 0) < 0.6 || assigned.has(S.idx(x, z))) continue;
+        const d = Math.hypot(x - sx, z - sz);
+        if (d <= S.SERVICE_RADIUS.rescue && d < bd) { bd = d; best = [x, z]; }
+      }
+      if (best) dispatch('plow', 'rescue', best[0], best[1]);
+    }
+  }
+}
+
+function clearSnow(x, z, byKid) {
+  const t = S.get(state, x, z);
+  if (t.t !== 'road' || (t.snow || 0) < 0.4) return false;
+  t.snow = 0;
+  state.stats.snow++;
+  puff(x, z, '#ffffff', byKid ? 10 : 5);
+  if (byKid) sfx('whoosh');
+  return true;
+}
+
+function putOut(x, z) {
+  const t = S.get(state, x, z);
+  if (!t.fire) return;
+  t.fire = 0; t.hits = 0;
+  state.stats.fires++;
+  puff(x, z, '#90caf9', 14);
+  floatEmoji(x, z, '🚒', 1.4);
+  sfx('splash');
+  setTimeout(() => sfx('star'), 250);
+  afterChange();
+}
+
+function heal(x, z) {
+  const t = S.get(state, x, z);
+  if (!t.sick) return;
+  t.sick = 0;
+  state.stats.healed++;
+  floatEmoji(x, z, '💖', 1.4);
+  puff(x, z, '#ff99c8', 10);
+  sfx('heal');
+  afterChange();
+}
+
+function updateVehicles(dt) {
+  const blink = Math.floor(elapsed * 6) % 2;
+  for (let n = vehicles.length - 1; n >= 0; n--) {
+    const v = vehicles[n];
+    const [l1, l2] = v.mesh.userData.lights;
+    l1.emissiveIntensity = blink ? 1.5 : 0.1;
+    l2.emissiveIntensity = blink ? 0.1 : 1.5;
+    if (v.wait > 0) {
+      v.wait -= dt;
+      if (v.wait <= 0) {
+        const [tx, tz] = v.target;
+        if (v.kind === 'truck') putOut(tx, tz);
+        if (v.kind === 'ambulance') heal(tx, tz);
+        assigned.delete(S.idx(tx, tz));
+        v.back = true; v.path.reverse(); v.i = 0; v.p = 0;
+      } else if (v.kind === 'truck' && Math.random() < dt * 12) {
+        // water spray
+        const [tx, tz] = v.target;
+        const m = new THREE.Mesh(puffGeo, new THREE.MeshStandardMaterial({ color: '#64b5f6', transparent: true, opacity: 0.9 }));
+        m.position.copy(v.mesh.position).setY(0.3);
+        const dir = tilePos(tx, tz).sub(v.mesh.position).setY(1.2).multiplyScalar(1.6);
+        m.scale.setScalar(0.4);
+        scene.add(m);
+        particles.push({ m, v: dir, life: 0.6 });
+      }
+      continue;
+    }
+    // any road on the way removed? go home
+    if (v.path.some(([x, z]) => !S.isRoad(state, x, z))) {
+      world.remove(v.mesh); vehicles.splice(n, 1); assigned.delete(S.idx(v.target[0], v.target[1]));
+      continue;
+    }
+    if (v.kind === 'plow') clearSnow(v.path[v.i][0], v.path[v.i][1], false);
+    if (v.i >= v.path.length - 1) {
+      if (v.back) { world.remove(v.mesh); vehicles.splice(n, 1); continue; }
+      if (v.kind === 'plow') { assigned.delete(S.idx(v.target[0], v.target[1])); v.back = true; v.path.reverse(); v.i = 0; v.p = 0; continue; }
+      v.wait = 1.6;
+      continue;
+    }
+    v.p += dt * 2.4 * (paused ? 0 : 1) * Math.min(speed, 2);
+    if (v.p >= 1) { v.p -= 1; v.i++; if (v.i >= v.path.length - 1) { v.p = 0; } }
+    const a = v.path[v.i], b = v.path[Math.min(v.i + 1, v.path.length - 1)];
+    const pa = tilePos(a[0], a[1]), pb = tilePos(b[0], b[1]);
+    v.mesh.position.lerpVectors(pa, pb, v.p).add(laneOffset(a[0], a[1], b[0], b[1])).setY(0.04);
+    if (a[0] !== b[0] || a[1] !== b[1]) {
+      const yaw = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+      let d = yaw - v.mesh.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      v.mesh.rotation.y += d * Math.min(1, dt * 10);
+    }
+  }
+}
+
+// falling snow
+const SNOW_N = 1800;
+const snowGeo = new THREE.BufferGeometry();
+const snowPos = new Float32Array(SNOW_N * 3);
+for (let i = 0; i < SNOW_N; i++) {
+  snowPos[i * 3] = (Math.random() - 0.5) * 34;
+  snowPos[i * 3 + 1] = Math.random() * 16;
+  snowPos[i * 3 + 2] = (Math.random() - 0.5) * 34;
+}
+snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+const snowMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.12, transparent: true, opacity: 0, depthWrite: false });
+const snowfall = new THREE.Points(snowGeo, snowMat);
+snowfall.frustumCulled = false;
+scene.add(snowfall);
+
+// white snow on roads
+const roadSnow = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.05, 0.9), new THREE.MeshStandardMaterial({ color: '#f5f9ff', roughness: 1 }), N * N);
+roadSnow.receiveShadow = true;
+roadSnow.count = 0;
+scene.add(roadSnow);
+function syncRoadSnow() {
+  const m = new THREE.Matrix4();
+  let n = 0;
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+    const t = S.get(state, x, z);
+    if (t.t === 'road' && (t.snow || 0) > 0.35) {
+      const h = 0.4 + t.snow * 0.8;
+      m.compose(new THREE.Vector3(x - N / 2 + 0.5, 0.05, z - N / 2 + 0.5), new THREE.Quaternion(), new THREE.Vector3(t.snow, h, t.snow));
+      roadSnow.setMatrixAt(n++, m);
+    }
+  }
+  roadSnow.count = n;
+  roadSnow.instanceMatrix.needsUpdate = true;
+}
+
+const grassColor = new THREE.Color('#ffffff');
+const snowColor = new THREE.Color('#e6eef8');
+let snowVis = 0;
+function updateSnow(dt) {
+  const target = state.snowLevel || 0;
+  snowVis += (target - snowVis) * Math.min(1, dt * 0.8);
+  snowMat.opacity = state.winter ? Math.min(0.9, snowVis * 1.2) : snowVis * 0.3;
+  snowfall.visible = snowMat.opacity > 0.02;
+  if (snowfall.visible) {
+    for (let i = 0; i < SNOW_N; i++) {
+      snowPos[i * 3 + 1] -= dt * (1.2 + (i % 5) * 0.2);
+      snowPos[i * 3] += Math.sin(elapsed + i) * dt * 0.2;
+      if (snowPos[i * 3 + 1] < 0) snowPos[i * 3 + 1] = 16;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+    snowfall.position.set(controls.target.x, 0, controls.target.z);
+  }
+  ground.material[2].color.copy(grassColor).lerp(snowColor, snowVis * 0.85);
+  // the island texture is green; multiplying by near-white tints it toward snow
+  ground.material[2].emissive.set('#ffffff');
+  ground.material[2].emissiveIntensity = snowVis * 0.35;
 }
 
 // ---------- day and night ----------
@@ -383,6 +638,11 @@ for (const [key, def] of Object.entries(S.TOOLS)) {
   toolBtns[key] = b;
 }
 function selectTool(key) {
+  if (S.isLocked(state, key)) {
+    sfx('error');
+    toast(`🔒 👨‍👩‍👧 ${S.TOOLS[key].unlock}`);
+    return;
+  }
   tool = key;
   sfx('click');
   for (const k in toolBtns) toolBtns[k].classList.toggle('sel', k === key);
@@ -413,17 +673,25 @@ function updateUI() {
   setBar('powerBar', state.powerUse, state.powerCap);
   setBar('waterBar', state.waterUse, state.waterCap);
   $('stars').textContent = state.stars;
-  for (const [k, def] of Object.entries(S.TOOLS)) toolBtns[k].classList.toggle('poor', def.cost > state.money);
+  for (const [k, def] of Object.entries(S.TOOLS)) {
+    const locked = S.isLocked(state, k);
+    const b = toolBtns[k];
+    if (b.dataset.locked === 'true' && !locked && started()) { toast('🎉 ' + def.emoji); sfx('grow'); }
+    b.dataset.locked = locked;
+    b.classList.toggle('locked', locked);
+    b.querySelector('.p').innerHTML = locked ? '🔒' + def.unlock : def.cost ? '🪙' + def.cost : '&nbsp;';
+    b.classList.toggle('poor', !locked && def.cost > state.money);
+  }
 
   // goal card
-  const g = S.GOALS[state.goal];
+  const g = S.goalList(state)[state.goal];
   if (g) {
     $('goalIco').textContent = g.ico;
     $('goalText').textContent = g.text;
     $('goalBar').style.width = Math.max(0, Math.min(1, g.val(state) / g.need)) * 100 + '%';
   } else {
     $('goalIco').textContent = '🏆';
-    $('goalText').textContent = 'You did it all! Keep building!';
+    $('goalText').textContent = state.scenario ? 'Adventure complete!' : 'You did it all! Keep building!';
     $('goalBar').style.width = '100%';
   }
 
@@ -433,8 +701,9 @@ function updateUI() {
   if (p) {
     $('hint').classList.remove('hidden');
     $('hintIco').textContent = p.emoji;
-    $('hintFix').textContent = S.TOOLS[p.fix].emoji;
-    toolBtns[p.fix].classList.add('pulse');
+    const tapFix = (state.topProblem === 'fire' || state.topProblem === 'snow') && !state.grid.some((t) => t.t === 'rescue');
+    $('hintFix').textContent = tapFix ? '👆' : S.TOOLS[p.fix].emoji;
+    toolBtns[tapFix ? 'look' : p.fix].classList.add('pulse');
   } else {
     $('hint').classList.add('hidden');
   }
@@ -482,7 +751,8 @@ function confetti() {
 }
 
 function checkGoals() {
-  const g = S.GOALS[state.goal];
+  const list = S.goalList(state);
+  const g = list[state.goal];
   if (g && g.val(state) >= g.need) {
     state.goal++;
     state.stars++;
@@ -492,32 +762,59 @@ function checkGoals() {
     const el = $('goal');
     el.classList.remove('done'); void el.offsetWidth; el.classList.add('done');
     save();
+    if (state.scenario && state.goal >= list.length) setTimeout(showWin, 1500);
   }
+}
+
+function showWin() {
+  const sc = S.SCENARIOS[state.scenario];
+  $('winIco').textContent = sc.ico;
+  $('winStars').textContent = '⭐'.repeat(sc.goals.length);
+  $('win').classList.remove('hidden');
+  confetti();
+  sfx('star');
+  try {
+    const done = JSON.parse(localStorage.getItem(DONE_KEY) || '{}');
+    done[state.scenario] = true;
+    localStorage.setItem(DONE_KEY, JSON.stringify(done));
+  } catch (e) { /* ignore */ }
+  markDone();
 }
 
 // info card for the look tool
 function showInfo(x, z) {
   const t = S.get(state, x, z);
-  const names = { house: 'Home', shop: 'Shop', park: 'Park', power: 'Wind turbine', water: 'Water tower', hall: 'Town hall', road: 'Road' };
+  const names = { house: 'Home', shop: 'Shop', park: 'Park', power: 'Wind turbine', water: 'Water tower', hall: 'Town hall', road: 'Road', play: 'Playground', fun: 'Fun fair', school: 'School', hospital: 'Hospital', rescue: 'Rescue station' };
   if (!names[t.t]) { $('info').classList.add('hidden'); return; }
   $('infoTitle').textContent = names[t.t] + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
   const rows = [];
   const need = (emoji, ok) => `<div class="need ${ok ? 'good' : 'bad'}">${emoji}<small>${ok ? '✅' : '❌'}</small></div>`;
   if (t.t === 'house' || t.t === 'shop') {
     const pr = t.problems || [];
-    rows.push(need('🛣️', !pr.includes('road')));
+    if (t.fire) rows.push(need('🔥', false));
+    if (t.sick) rows.push(need('🤒', false));
+    rows.push(need('🛣️', !pr.includes('road') && !pr.includes('snow')));
     rows.push(need('💡', !pr.includes('power')));
     if (t.t === 'house') {
       rows.push(need('🚰', !pr.includes('water')));
       rows.push(need('🚗', !pr.includes('traffic')));
       if (state.pop >= 20) rows.push(need('🛒', !pr.includes('shop')));
+      if (state.pop >= S.SCHOOL_POP || state.scenario === 'kids') rows.push(need('🎒', !pr.includes('school')));
+      if (state.pop >= S.HOSPITAL_POP) rows.push(need('🩺', !pr.includes('health')));
     } else {
       rows.push(need('👨‍👩‍👧', !pr.includes('people')));
     }
     const h = t.happy ?? 60;
     $('infoFace').textContent = h >= 70 ? '😊' : h >= 40 ? '😐' : '😠';
+  } else if (t.t === 'school' || t.t === 'hospital') {
+    const pr = t.problems || [];
+    $('infoFace').textContent = t.t === 'school' ? '🏫' : '🏥';
+    rows.push(need('🛣️', !pr.includes('road')), need('💡', !pr.includes('power')), need('🚰', !pr.includes('water')));
   } else {
-    $('infoFace').textContent = { park: '🌳', power: '⚡', water: '💧', hall: '🏛️', road: '🛣️' }[t.t];
+    $('infoFace').textContent = { park: '🌳', power: '⚡', water: '💧', hall: '🏛️', road: '🛣️', play: '🛝', fun: '🎡', rescue: '🚒' }[t.t];
+    if (t.t === 'rescue') rows.push(`<div class="need">🔥 ❄️ 🚒</div>`);
+    if (t.t === 'play') rows.push(`<div class="need">😊 +</div>`);
+    if (t.t === 'fun') rows.push(`<div class="need">😊 ++</div>`);
     if (t.t === 'power') rows.push(`<div class="need">💡 ${S.POWER_CAP}</div>`);
     if (t.t === 'water') rows.push(`<div class="need">🚰 ${S.WATER_CAP}</div>`);
     if (t.t === 'park') rows.push(`<div class="need">😊 +</div>`);
@@ -578,7 +875,7 @@ function endPointer(ev) {
   activePointers.delete(ev.pointerId);
   if (tool === 'look' && downAt && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 8) {
     const t = tileAt(ev);
-    if (t) showInfo(t[0], t[1]);
+    if (t && !rescueTap(t[0], t[1])) showInfo(t[0], t[1]);
   }
   downAt = null;
   painting = false;
@@ -598,9 +895,30 @@ function updateCursor(t) {
 }
 
 let lastErr = 0;
+// Tapping a fire sprays water, tapping a snowy road clears it
+function rescueTap(x, z) {
+  const t = S.get(state, x, z);
+  if (t.fire > 0) {
+    t.hits = (t.hits || 0) + 1;
+    puff(x, z, '#64b5f6', 8);
+    sfx('spray');
+    if (t.hits >= 4) { putOut(x, z); syncFires(); }
+    return true;
+  }
+  if (t.t === 'road' && (t.snow || 0) >= 0.4) {
+    clearSnow(x, z, true);
+    syncRoadSnow();
+    updateBubbles();
+    checkGoals();
+    return true;
+  }
+  return false;
+}
+
 function applyTool(x, z) {
   if (lastTile && lastTile[0] === x && lastTile[1] === z) return;
   lastTile = [x, z];
+  if (tool !== 'bulldoze' && rescueTap(x, z)) return;
   const def = S.TOOLS[tool];
   const t = S.get(state, x, z);
   if (tool === 'bulldoze') {
@@ -615,6 +933,7 @@ function applyTool(x, z) {
     refreshTile(x, z);
     refreshAround(x, z);
     setBubble(x, z, null);
+    syncFires();
     afterChange();
     return;
   }
@@ -639,9 +958,7 @@ function applyTool(x, z) {
 
 function afterChange() {
   // update power/water/happiness straight away so kids see the result
-  const keepTime = state.time, keepMoney = state.money, keepTick = state.tick;
-  S.step(state);
-  state.time = keepTime; state.money = keepMoney; state.tick = keepTick;
+  S.step(state, true);
   updateBubbles();
   updateUI();
   showCoverage(tool);
@@ -678,7 +995,7 @@ $('btnSpeed').onclick = () => {
 $('btnNew').onclick = () => { $('confirm').classList.remove('hidden'); sfx('click'); };
 $('confirmNo').onclick = () => { $('confirm').classList.add('hidden'); sfx('click'); };
 $('confirmYes').onclick = () => {
-  state = S.newState();
+  state = state.scenario ? S.makeScenario(state.scenario) : S.newState();
   rebuildAll();
   afterChange();
   save();
@@ -686,17 +1003,49 @@ $('confirmYes').onclick = () => {
   sfx('star');
 };
 
-$('btnPlay').onclick = () => {
+const DONE_KEY = 'happy-town-adventures';
+const started = () => $('start').classList.contains('hidden');
+function startGame(mode) {
   initAudio();
   sfx('star');
+  if (state.scenario || mode !== 'free' || !started()) {
+    if (!state.scenario) save();
+    state = mode === 'free' ? load() || S.newState() : S.makeScenario(mode);
+    rebuildAll();
+    afterChange();
+    syncFires(); syncRoadSnow();
+  }
   $('start').classList.add('hidden');
+  $('win').classList.add('hidden');
   for (const id of ['topbar', 'goal', 'cam', 'toolbar']) $(id).classList.remove('hidden');
-  selectTool(S.GOALS[state.goal] ? 'road' : 'look');
+  tool = 'look';
+  selectTool(state.scenario ? 'look' : S.GOALS[state.goal] ? 'road' : 'look');
   updateUI();
-};
+  if (state.scenario) toast(S.SCENARIOS[state.scenario].ico);
+}
+function goMenu() {
+  save();
+  $('start').classList.remove('hidden');
+  $('win').classList.add('hidden');
+  $('info').classList.add('hidden');
+  for (const id of ['topbar', 'goal', 'cam', 'toolbar', 'hint']) $(id).classList.add('hidden');
+  sfx('click');
+}
+function markDone() {
+  let done = {};
+  try { done = JSON.parse(localStorage.getItem(DONE_KEY) || '{}'); } catch (e) { /* ignore */ }
+  document.querySelectorAll('.adv').forEach((b) => b.classList.toggle('won', !!done[b.dataset.mode]));
+}
+$('btnPlay').onclick = () => startGame('free');
+document.querySelectorAll('.adv').forEach((b) => { b.onclick = () => startGame(b.dataset.mode); });
+$('btnHome').onclick = goMenu;
+$('winMenu').onclick = goMenu;
+$('winAgain').onclick = () => startGame(state.scenario);
+markDone();
 
 // ---------- save / load ----------
 function save() {
+  if (state.scenario) return; // adventures start fresh each time
   try {
     const grid = state.grid.map((t) => ({ t: t.t, lvl: t.lvl, seed: t.seed, tree: t.tree, happy: t.happy && Math.round(t.happy), grow: t.grow }));
     localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, grid, v: 1 }));
@@ -741,7 +1090,16 @@ function frame(ts = 0) {
         if (e.type === 'grow') { refreshTile(e.x, e.z, true); puff(e.x, e.z, '#ffe066', 14); sfx('grow'); floatEmoji(e.x, e.z, '🎉', 1.6); }
         else if (e.type === 'shrink') { refreshTile(e.x, e.z, true); puff(e.x, e.z, '#9e9e9e', 8); sfx('grumpy'); }
         else if (e.type === 'coin') { floatEmoji(e.x, e.z, '🪙'); }
+        else if (e.type === 'fire') { sfx('alarm'); }
+        else if (e.type === 'sick') { floatEmoji(e.x, e.z, '🤒', 1.3); sfx('grumpy'); }
+        else if (e.type === 'burnt') { refreshTile(e.x, e.z, true); puff(e.x, e.z, '#616161', 14); }
+        else if (e.type === 'better') { floatEmoji(e.x, e.z, '🙂', 1.3); }
+        else if (e.type === 'winter') { toast('❄️☃️❄️'); sfx('whoosh'); }
+        else if (e.type === 'spring') { toast('🌷☀️🌷'); sfx('grow'); }
       }
+      syncFires();
+      dispatchAll();
+      syncRoadSnow();
       if (events.some((e) => e.type === 'coin') && Math.random() < 0.3) sfx('coin');
       updateBubbles();
       updateUI();
@@ -756,6 +1114,13 @@ function frame(ts = 0) {
     if (o.userData.spin) o.userData.spin.rotation.z -= dt * 3 * (paused ? 0.2 : 1);
     if (o.userData.spray) o.userData.spray.scale.setScalar(0.05 + Math.sin(elapsed * 6 + i) * 0.015);
     if (o.userData.flag) o.userData.flag.rotation.y = Math.sin(elapsed * 3) * 0.3;
+    if (o.userData.swings) o.userData.swings.forEach((w, k) => { w.rotation.x = Math.sin(elapsed * 2.6 + k * 1.3) * 0.6; });
+    if (o.userData.saw) o.userData.saw.rotation.z = Math.sin(elapsed * 1.8) * 0.25;
+    if (o.userData.wheel) {
+      o.userData.wheel.rotation.z += dt * 0.5;
+      o.userData.cabins.forEach((c) => { c.rotation.z = -o.userData.wheel.rotation.z; });
+    }
+    if (o.userData.blink) o.userData.blink.material.emissiveIntensity = Math.floor(elapsed * 2) % 2 ? 2 : 0.2;
     const b = bubbles[i];
     if (b) b.position.copy(b.userData.base).setY(b.userData.base.y + Math.sin(elapsed * 2.5 + b.userData.phase) * 0.06);
   }
@@ -782,6 +1147,21 @@ function frame(ts = 0) {
     if (f.life <= 0) { scene.remove(f.s); f.s.material.dispose(); floaters.splice(i, 1); }
   }
   syncCars(dt);
+  updateVehicles(dt);
+  updateSnow(dt);
+  for (const f of fires.values()) for (const fl of f.userData.flames) {
+    const k = fl.userData.base * (1 + Math.sin(elapsed * 14 + fl.userData.ph) * 0.3);
+    fl.scale.set(k * 0.6, k * 1.8, k * 0.6);
+    fl.position.y = k * 0.9;
+  }
+  if (fires.size && Math.random() < dt * 4) {
+    const arr = [...fires.keys()];
+    const i = arr[Math.floor(Math.random() * arr.length)];
+    const m = new THREE.Mesh(puffGeo, new THREE.MeshStandardMaterial({ color: '#757575', transparent: true, opacity: 0.7 }));
+    m.position.copy(fires.get(i).position).setY(fires.get(i).position.y + 0.4);
+    scene.add(m);
+    particles.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 0.3, 1.2, (Math.random() - 0.5) * 0.3), life: 0.8 });
+  }
 
   // sea waves
   const pos = seaGeo.attributes.position;
@@ -828,4 +1208,4 @@ function easeOutBack(t) {
 requestAnimationFrame(frame);
 
 // let the page tell us it's alive (for automated checks)
-window.__town = { get state() { return state; }, selectTool, applyTool: (x, z) => { lastTile = null; applyTool(x, z); }, step: () => S.step(state) };
+window.__town = { get state() { return state; }, camera, controls, selectTool, startGame, rescueTap, get vehicles() { return vehicles.length; }, applyTool: (x, z) => { lastTile = null; applyTool(x, z); }, step: () => S.step(state), setSpeed: (v) => { speed = v; } };
