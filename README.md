@@ -26,6 +26,9 @@ Four short missions from the start screen: ❄️ Snow storm, 🔥 Fire rescue, 
 - Finish goals to earn ⭐ and bonus coins. Homes grow bigger when people are happy.
 - The game saves itself in the browser.
 
+## Play offline
+Run `npm run build:offline`, then open `dist/happy-town-offline.html` by double-clicking it. It is one file with everything inside, so it works with no internet, and you can copy it to a USB stick or send it to someone.
+
 ## Development
 ```
 npm install
