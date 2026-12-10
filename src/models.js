@@ -1,0 +1,339 @@
+// Every 3D model is built from simple shapes in code, so the game downloads no art files.
+import * as THREE from 'three';
+
+const matCache = new Map();
+export function mat(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (!matCache.has(key)) {
+    matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.02, flatShading: true, ...opts }));
+  }
+  return matCache.get(key);
+}
+
+// Shared "glowing" materials: brightened at night by main.js
+export const nightMats = {
+  window: new THREE.MeshStandardMaterial({ color: '#bfe3ff', emissive: '#ffc94d', emissiveIntensity: 0, roughness: 0.3 }),
+  lamp: new THREE.MeshStandardMaterial({ color: '#fff6d0', emissive: '#ffd56b', emissiveIntensity: 0, roughness: 0.3 }),
+  headlight: new THREE.MeshStandardMaterial({ color: '#fffbe0', emissive: '#fff2a8', emissiveIntensity: 0.2 }),
+  taillight: new THREE.MeshStandardMaterial({ color: '#ff5a5a', emissive: '#ff2a2a', emissiveIntensity: 0.2 }),
+};
+
+const geo = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 12),
+  cyl6: new THREE.CylinderGeometry(1, 1, 1, 6),
+  sphere: new THREE.IcosahedronGeometry(1, 1),
+  sphere0: new THREE.IcosahedronGeometry(1, 0),
+  cone4: new THREE.ConeGeometry(1, 1, 4),
+  cone8: new THREE.ConeGeometry(1, 1, 8),
+};
+
+function mesh(g, m, sx, sy, sz, x = 0, y = 0, z = 0, shadow = true) {
+  const o = new THREE.Mesh(g, m);
+  o.scale.set(sx, sy, sz);
+  o.position.set(x, y, z);
+  o.castShadow = shadow;
+  o.receiveShadow = true;
+  return o;
+}
+export const box = (w, h, d, m, x, y, z, s) => mesh(geo.box, m, w, h, d, x, y, z, s);
+const cyl = (r, h, m, x, y, z, seg) => mesh(seg === 6 ? geo.cyl6 : geo.cyl, m, r, h, r, x, y, z);
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+const WALLS = ['#ffd6a5', '#fdffb6', '#caffbf', '#9bf6ff', '#a0c4ff', '#ffc6ff', '#ffadad', '#fff1e6', '#e2ece9'];
+const ROOFS = ['#e76f51', '#d1495b', '#6d597a', '#3a86ff', '#2a9d8f', '#f4a261', '#8d5a3b'];
+
+// A triangular prism for gable roofs
+const gableGeo = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(-0.5, 0); s.lineTo(0.5, 0); s.lineTo(0, 0.5); s.lineTo(-0.5, 0);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false });
+  g.translate(0, 0, -0.5);
+  return g;
+})();
+
+function windowsOn(group, w, h, d, y0, rows, cols, faceZ = true, faceX = true) {
+  for (let r = 0; r < rows; r++) {
+    const y = y0 + (r + 0.5) * (h / rows);
+    for (let c = 0; c < cols; c++) {
+      const off = -w / 2 + (c + 0.5) * (w / cols);
+      if (faceZ) {
+        group.add(box(w / cols * 0.5, h / rows * 0.45, 0.02, nightMats.window, off, y, d / 2 + 0.005, false));
+        group.add(box(w / cols * 0.5, h / rows * 0.45, 0.02, nightMats.window, off, y, -d / 2 - 0.005, false));
+      }
+      if (faceX) {
+        const offz = -d / 2 + (c + 0.5) * (d / cols);
+        group.add(box(0.02, h / rows * 0.45, d / cols * 0.5, nightMats.window, w / 2 + 0.005, y, offz, false));
+        group.add(box(0.02, h / rows * 0.45, d / cols * 0.5, nightMats.window, -w / 2 - 0.005, y, offz, false));
+      }
+    }
+  }
+}
+
+export function makeHouse(level, colorSeed) {
+  const g = new THREE.Group();
+  const wall = mat(WALLS[colorSeed % WALLS.length]);
+  const roof = mat(ROOFS[colorSeed % ROOFS.length]);
+  // little garden patch
+  g.add(box(0.92, 0.03, 0.92, mat('#8fd16a'), 0, 0.015, 0, false));
+  if (level === 1) {
+    g.add(box(0.5, 0.38, 0.48, wall, 0, 0.19 + 0.03, 0));
+    const r = mesh(geo.cone4, roof, 0.45, 0.32, 0.45, 0, 0.41 + 0.16, 0);
+    r.rotation.y = Math.PI / 4; g.add(r);
+    g.add(box(0.12, 0.2, 0.02, mat('#8d5a3b'), 0, 0.13, 0.245, false));
+    windowsOn(g, 0.5, 0.2, 0.48, 0.15, 1, 2, false, true);
+    g.add(box(0.07, 0.18, 0.07, mat('#b5838d'), 0.13, 0.62, -0.08)); // chimney
+    // fence
+    for (let i = -2; i <= 2; i++) g.add(box(0.03, 0.08, 0.03, mat('#ffffff'), i * 0.2, 0.07, 0.42, false));
+    g.add(box(0.84, 0.02, 0.02, mat('#ffffff'), 0, 0.09, 0.42, false));
+  } else if (level === 2) {
+    g.add(box(0.7, 0.62, 0.56, wall, 0, 0.34, 0));
+    const r = mesh(gableGeo, roof, 0.82, 0.6, 0.66, 0, 0.65, 0);
+    g.add(r);
+    g.add(box(0.14, 0.24, 0.02, mat('#8d5a3b'), 0, 0.15, 0.285, false));
+    windowsOn(g, 0.7, 0.55, 0.56, 0.08, 2, 3, true, false);
+    g.add(box(0.3, 0.04, 0.12, mat('#ffffff'), 0, 0.3, 0.34, false)); // porch roof
+  } else {
+    const h = 1.5;
+    g.add(box(0.8, h, 0.8, wall, 0, h / 2 + 0.03, 0));
+    windowsOn(g, 0.8, h - 0.25, 0.8, 0.2, 5, 3);
+    g.add(box(0.84, 0.06, 0.84, roof, 0, h + 0.06, 0));
+    g.add(box(0.2, 0.12, 0.2, mat('#cfd8dc'), 0.2, h + 0.15, 0.15));
+    g.add(box(0.2, 0.18, 0.02, mat('#5d4037'), 0, 0.12, 0.405, false));
+    // rooftop garden
+    g.add(mesh(geo.sphere, mat('#52b788'), 0.1, 0.1, 0.1, -0.22, h + 0.15, -0.2));
+  }
+  return g;
+}
+
+export function makeShop(colorSeed) {
+  const g = new THREE.Group();
+  const colors = [['#ff6b6b', '#ffffff'], ['#4d96ff', '#ffffff'], ['#6bcb77', '#fff7d6'], ['#ffd93d', '#ff6b6b']];
+  const [c1, c2] = colors[colorSeed % colors.length];
+  g.add(box(0.96, 0.03, 0.96, mat('#d9d9d9'), 0, 0.015, 0, false));
+  g.add(box(0.82, 0.55, 0.66, mat(c2 === '#ffffff' ? '#fff3e0' : c2), 0, 0.3, -0.05));
+  g.add(box(0.86, 0.06, 0.7, mat(c1), 0, 0.6, -0.05));
+  g.add(box(0.7, 0.25, 0.02, nightMats.window, 0, 0.22, 0.285, false)); // shop window
+  // striped awning
+  for (let i = 0; i < 6; i++) {
+    const s = box(0.14, 0.02, 0.22, mat(i % 2 ? c2 : c1), -0.35 + i * 0.14, 0.45, 0.38, true);
+    s.rotation.x = 0.4; g.add(s);
+  }
+  // sign on top
+  g.add(box(0.6, 0.2, 0.05, mat(c1), 0, 0.68, 0.1));
+  g.add(mesh(geo.sphere, mat('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.3 }), 0.07, 0.07, 0.07, 0, 0.68, 0.14));
+  // crates of fruit
+  g.add(box(0.14, 0.08, 0.1, mat('#a47148'), -0.3, 0.07, 0.38));
+  g.add(mesh(geo.sphere, mat('#ff595e'), 0.035, 0.035, 0.035, -0.32, 0.13, 0.38));
+  g.add(mesh(geo.sphere, mat('#8ac926'), 0.035, 0.035, 0.035, -0.27, 0.13, 0.39));
+  g.add(box(0.14, 0.08, 0.1, mat('#a47148'), 0.3, 0.07, 0.38));
+  g.add(mesh(geo.sphere, mat('#ffca3a'), 0.035, 0.035, 0.035, 0.3, 0.13, 0.38));
+  return g;
+}
+
+export function makeTurbine() {
+  const g = new THREE.Group();
+  g.add(box(0.5, 0.06, 0.5, mat('#cfd8dc'), 0, 0.03, 0));
+  const tower = mesh(new THREE.CylinderGeometry(0.04, 0.08, 1.6, 8), mat('#ffffff'), 1, 1, 1, 0, 0.86, 0);
+  g.add(tower);
+  g.add(box(0.12, 0.1, 0.22, mat('#f1f1f1'), 0, 1.68, 0));
+  const hub = new THREE.Group();
+  hub.position.set(0, 1.68, 0.13);
+  hub.add(mesh(geo.sphere, mat('#ffcb47'), 0.05, 0.05, 0.05));
+  for (let i = 0; i < 3; i++) {
+    const blade = box(0.06, 0.62, 0.015, mat('#ffffff'), 0, 0.32, 0);
+    const arm = new THREE.Group(); arm.rotation.z = (i * Math.PI * 2) / 3; arm.add(blade);
+    blade.add(box(1.02, 0.12, 1.2, mat('#ff7b7b'), 0, 0.44, 0, false)); // red tip
+    hub.add(arm);
+  }
+  g.add(hub);
+  g.userData.spin = hub;
+  return g;
+}
+
+export function makeWaterTower() {
+  const g = new THREE.Group();
+  g.add(box(0.6, 0.04, 0.6, mat('#cfd8dc'), 0, 0.02, 0));
+  const legM = mat('#90a4ae');
+  for (const [x, z] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) {
+    g.add(box(0.05, 0.8, 0.05, legM, x, 0.42, z));
+  }
+  g.add(box(0.4, 0.03, 0.03, legM, 0, 0.45, 0.18));
+  g.add(box(0.4, 0.03, 0.03, legM, 0, 0.45, -0.18));
+  g.add(cyl(0.3, 0.42, mat('#4fc3f7'), 0, 1.02, 0));
+  g.add(mesh(geo.cone8, mat('#0288d1'), 0.33, 0.2, 0.33, 0, 1.33, 0));
+  g.add(cyl(0.305, 0.06, mat('#ffffff'), 0, 1.0, 0));
+  // water drop sign
+  g.add(mesh(geo.sphere, mat('#ffffff'), 0.07, 0.07, 0.03, 0, 1.08, 0.3));
+  return g;
+}
+
+export function makeTree(kind = Math.random() < 0.35 ? 'pine' : 'round', scale = 1) {
+  const g = new THREE.Group();
+  g.add(cyl(0.04 * scale, 0.2 * scale, mat('#8d5a3b'), 0, 0.1 * scale, 0, 6));
+  if (kind === 'pine') {
+    const c = mat(pick(['#2d6a4f', '#40916c', '#1b4332']));
+    g.add(mesh(geo.cone8, c, 0.2 * scale, 0.32 * scale, 0.2 * scale, 0, 0.32 * scale, 0));
+    g.add(mesh(geo.cone8, c, 0.15 * scale, 0.26 * scale, 0.15 * scale, 0, 0.48 * scale, 0));
+  } else {
+    const c = mat(pick(['#52b788', '#74c69d', '#40916c', '#95d5b2', '#80b918']));
+    g.add(mesh(geo.sphere, c, 0.19 * scale, 0.19 * scale, 0.19 * scale, 0, 0.36 * scale, 0));
+    if (Math.random() < 0.3) {
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * 6.28;
+        g.add(mesh(geo.sphere, mat('#ff595e'), 0.025, 0.025, 0.025, Math.cos(a) * 0.16 * scale, 0.36 * scale + rand(-0.06, 0.06), Math.sin(a) * 0.16 * scale, false));
+      }
+    }
+  }
+  g.rotation.y = Math.random() * 6.28;
+  return g;
+}
+
+export function makePark() {
+  const g = new THREE.Group();
+  g.add(box(0.96, 0.04, 0.96, mat('#7ddc6a'), 0, 0.02, 0, false));
+  // path
+  g.add(box(0.96, 0.045, 0.16, mat('#f3dfb4'), 0, 0.022, 0, false));
+  g.add(box(0.16, 0.045, 0.96, mat('#f3dfb4'), 0, 0.022, 0, false));
+  // fountain
+  g.add(cyl(0.17, 0.08, mat('#cfd8dc'), 0, 0.08, 0));
+  g.add(cyl(0.14, 0.02, mat('#4fc3f7', { emissive: '#1e88e5', emissiveIntensity: 0.15 }), 0, 0.12, 0));
+  g.add(cyl(0.025, 0.16, mat('#cfd8dc'), 0, 0.18, 0));
+  const spray = mesh(geo.sphere, mat('#b3e5fc', { transparent: true, opacity: 0.8 }), 0.05, 0.05, 0.05, 0, 0.3, 0);
+  g.add(spray);
+  g.userData.spray = spray;
+  // trees
+  for (const [x, z] of [[-0.3, -0.3], [0.3, 0.3], [0.3, -0.3]]) {
+    const t = makeTree('round', 1.1); t.position.set(x, 0.03, z); g.add(t);
+  }
+  // bench
+  g.add(box(0.2, 0.03, 0.07, mat('#a0522d'), -0.3, 0.1, 0.3));
+  g.add(box(0.2, 0.07, 0.02, mat('#a0522d'), -0.3, 0.14, 0.34));
+  // flowers
+  const fc = ['#ff595e', '#ffca3a', '#ff99c8', '#ffffff', '#c77dff'];
+  for (let i = 0; i < 14; i++) {
+    const x = rand(-0.44, 0.44), z = rand(-0.44, 0.44);
+    if (Math.abs(x) < 0.12 || Math.abs(z) < 0.12) continue;
+    g.add(mesh(geo.sphere0, mat(pick(fc)), 0.025, 0.025, 0.025, x, 0.06, z, false));
+  }
+  return g;
+}
+
+export function makeTownHall() {
+  const g = new THREE.Group();
+  g.add(box(0.98, 0.05, 0.98, mat('#e9e4d4'), 0, 0.025, 0, false));
+  g.add(box(0.8, 0.08, 0.7, mat('#f5f5f5'), 0, 0.09, -0.02));
+  g.add(box(0.7, 0.5, 0.5, mat('#fdf6e3'), 0, 0.38, -0.08));
+  windowsOn(g, 0.7, 0.35, 0.5, 0.2, 1, 3, false, true);
+  for (let i = 0; i < 4; i++) g.add(cyl(0.03, 0.45, mat('#ffffff'), -0.24 + i * 0.16, 0.36, 0.22));
+  const pediment = mesh(gableGeo, mat('#f0e6d2'), 0.78, 0.35, 0.12, 0, 0.62, 0.22);
+  g.add(pediment);
+  g.add(box(0.76, 0.05, 0.58, mat('#ffffff'), 0, 0.65, -0.05));
+  g.add(cyl(0.16, 0.18, mat('#fdf6e3'), 0, 0.76, -0.08));
+  g.add(mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#4cc9f0'), 1, 1, 1, 0, 0.85, -0.08));
+  // flag
+  g.add(cyl(0.012, 0.4, mat('#9e9e9e'), 0, 1.2, -0.08));
+  const flag = box(0.2, 0.12, 0.01, mat('#ff6b6b'), 0.1, 1.33, -0.08);
+  g.add(flag);
+  g.userData.flag = flag;
+  g.add(box(0.12, 0.2, 0.02, mat('#8d5a3b'), 0, 0.23, 0.175, false));
+  return g;
+}
+
+// Road tile: asphalt with sidewalks and white dashes towards each connected neighbour
+export function makeRoad(n, e, s, w, withLamp) {
+  const g = new THREE.Group();
+  g.add(box(1, 0.04, 1, mat('#5f6b78'), 0, 0.02, 0, false));
+  const side = mat('#d6dde4');
+  const sw = 0.1;
+  // sidewalk corners always
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    g.add(box(sw, 0.06, sw, side, x * (0.5 - sw / 2), 0.03, z * (0.5 - sw / 2), false));
+  }
+  // sidewalk edges where there is no neighbour
+  if (!n) g.add(box(1, 0.06, sw, side, 0, 0.03, -0.5 + sw / 2, false));
+  if (!s) g.add(box(1, 0.06, sw, side, 0, 0.03, 0.5 - sw / 2, false));
+  if (!w) g.add(box(sw, 0.06, 1, side, -0.5 + sw / 2, 0.03, 0, false));
+  if (!e) g.add(box(sw, 0.06, 1, side, 0.5 - sw / 2, 0.03, 0, false));
+  const dash = mat('#fff3b0');
+  const count = n + e + s + w;
+  if (count === 0) {
+    g.add(box(0.3, 0.045, 0.3, mat('#6c7a89'), 0, 0.023, 0, false));
+  }
+  const dirs = [[n, 0, -1], [e, 1, 0], [s, 0, 1], [w, -1, 0]];
+  for (const [on, dx, dz] of dirs) {
+    if (!on) continue;
+    for (const t of [0.15, 0.38]) {
+      g.add(box(dx ? 0.12 : 0.04, 0.045, dz ? 0.12 : 0.04, dash, dx * t, 0.023, dz * t, false));
+    }
+  }
+  if (withLamp) {
+    const lp = new THREE.Group();
+    lp.add(cyl(0.015, 0.4, mat('#455a64'), 0, 0.2, 0, 6));
+    lp.add(mesh(geo.sphere, nightMats.lamp, 0.045, 0.045, 0.045, 0, 0.42, 0, false));
+    lp.position.set(0.44, 0, 0.44);
+    g.add(lp);
+  }
+  return g;
+}
+
+const CAR_COLORS = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c', '#ffffff', '#f15bb5'];
+export function makeCar() {
+  const g = new THREE.Group();
+  const kind = Math.random();
+  const body = mat(pick(CAR_COLORS));
+  if (kind < 0.12) {
+    // little bus
+    g.add(box(0.36, 0.14, 0.14, mat('#ffbe0b'), 0, 0.1, 0));
+    g.add(box(0.3, 0.05, 0.145, nightMats.window, 0.01, 0.13, 0, false));
+  } else {
+    g.add(box(0.26, 0.07, 0.13, body, 0, 0.075, 0));
+    g.add(box(0.14, 0.06, 0.11, body, -0.02, 0.135, 0));
+    g.add(box(0.145, 0.04, 0.115, nightMats.window, -0.02, 0.135, 0, false));
+  }
+  const wm = mat('#263238');
+  for (const [x, z] of [[-0.08, 0.065], [0.08, 0.065], [-0.08, -0.065], [0.08, -0.065]]) {
+    g.add(box(0.06, 0.06, 0.02, wm, x, 0.04, z, false));
+  }
+  const front = kind < 0.12 ? 0.18 : 0.13;
+  g.add(box(0.01, 0.025, 0.03, nightMats.headlight, front, 0.08, 0.04, false));
+  g.add(box(0.01, 0.025, 0.03, nightMats.headlight, front, 0.08, -0.04, false));
+  g.add(box(0.01, 0.025, 0.03, nightMats.taillight, -front, 0.08, 0.04, false));
+  g.add(box(0.01, 0.025, 0.03, nightMats.taillight, -front, 0.08, -0.04, false));
+  return g;
+}
+
+export function makeCloud() {
+  const g = new THREE.Group();
+  const m = mat('#ffffff', { roughness: 1 });
+  const n = 3 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) {
+    const r = rand(0.5, 0.9);
+    g.add(mesh(geo.sphere, m, r, r * 0.8, r, i * 0.7 - n * 0.35, rand(-0.1, 0.2), rand(-0.3, 0.3), false));
+  }
+  return g;
+}
+
+// Emoji drawn into a texture for the thought bubbles above buildings
+const emojiTex = new Map();
+export function emojiTexture(emoji, bubble = true) {
+  const key = emoji + bubble;
+  if (emojiTex.has(key)) return emojiTex.get(key);
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  if (bubble) {
+    x.fillStyle = 'rgba(255,255,255,0.95)';
+    x.beginPath(); x.arc(64, 58, 50, 0, Math.PI * 2); x.fill();
+    x.beginPath(); x.moveTo(50, 100); x.lineTo(64, 124); x.lineTo(78, 100); x.fill();
+  }
+  x.font = '64px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(emoji, 64, 62);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  emojiTex.set(key, t);
+  return t;
+}

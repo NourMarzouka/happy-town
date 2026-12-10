@@ -1,0 +1,23 @@
+# Happy Town 🏡🌳🚗
+
+A small 3D city builder for kids aged 5 to 10. It runs in any web browser, on computers and tablets.
+
+Build roads and homes, then keep everyone happy with power ⚡, water 💧, shops 🛒 and parks 🌳.
+Bubbles above homes show what people need, and the hint card points at the button that fixes it.
+There is no way to lose: a grumpy town just asks for help.
+
+## How to play
+- Pick a tool at the bottom, then tap the map to build. Drag to draw long roads.
+- 👆 Look: drag to move around, tap a building to see what it needs.
+- Two fingers (or right mouse button) move and zoom the camera. The side buttons turn and zoom too.
+- 🚜 removes things and gives half the coins back.
+- Finish goals to earn ⭐ and bonus coins. Homes grow bigger when people are happy.
+- The game saves itself in the browser.
+
+## Development
+```
+npm install
+npm run dev     # local play
+npm run build   # makes the dist/ folder (about 650 KB)
+```
+Everything (3D models, sounds, music) is made in code with [three.js](https://threejs.org) and Web Audio, so there are no asset files.

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#7ec8f0" />
+  <title>Happy Town</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏡</text></svg>" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Top bar -->
+  <div id="topbar" class="hidden">
+    <div class="pill" id="pill-money" title="Coins"><span class="ico">🪙</span><span id="money">0</span></div>
+    <div class="pill" title="People"><span class="ico">👨‍👩‍👧</span><span id="pop">0</span></div>
+    <div class="pill" title="How happy the town is"><span class="ico" id="moodFace">😊</span>
+      <div class="bar"><div class="fill" id="moodBar"></div></div></div>
+    <div class="pill" title="Power"><span class="ico">⚡</span>
+      <div class="bar"><div class="fill power" id="powerBar"></div></div></div>
+    <div class="pill" title="Water"><span class="ico">💧</span>
+      <div class="bar"><div class="fill water" id="waterBar"></div></div></div>
+    <div class="pill" title="Stars"><span class="ico">⭐</span><span id="stars">0</span></div>
+  </div>
+
+  <!-- Goal card -->
+  <div id="goal" class="hidden">
+    <div class="goal-ico" id="goalIco">🏠</div>
+    <div class="goal-body">
+      <div class="goal-text" id="goalText">Build 3 houses</div>
+      <div class="bar wide"><div class="fill star" id="goalBar"></div></div>
+    </div>
+  </div>
+
+  <!-- Hint (points kids to the fix) -->
+  <div id="hint" class="hidden"><span id="hintIco">💧</span><span class="arrow">👉</span><span id="hintFix">🚰</span></div>
+
+  <!-- Camera buttons -->
+  <div id="cam" class="hidden">
+    <button class="round small" id="btnSpeed" title="Speed">▶️</button>
+    <button class="round small" id="btnMusic" title="Music">🎵</button>
+    <button class="round small" id="btnSound" title="Sound">🔊</button>
+    <button class="round small" id="btnNew" title="New town">🔄</button>
+    <div class="gap"></div>
+    <button class="round small" id="camL" title="Turn">↪️</button>
+    <button class="round small" id="camR" title="Turn">↩️</button>
+    <button class="round small" id="camIn" title="Closer">➕</button>
+    <button class="round small" id="camOut" title="Farther">➖</button>
+  </div>
+
+  <!-- Toolbar -->
+  <div id="toolbar" class="hidden"></div>
+
+  <!-- Info card -->
+  <div id="info" class="hidden">
+    <button class="close" id="infoClose">✖️</button>
+    <div class="info-face" id="infoFace">😊</div>
+    <div class="info-title" id="infoTitle">House</div>
+    <div class="info-rows" id="infoRows"></div>
+  </div>
+
+  <!-- Start screen -->
+  <div id="start">
+    <div class="start-card">
+      <div class="logo">🏡🌳🚗</div>
+      <h1>Happy Town</h1>
+      <p>Build a town and make everyone smile!</p>
+      <button id="btnPlay" class="play">▶️</button>
+      <div class="start-help">
+        <span>🛣️ roads</span><span>🏠 homes</span><span>⚡ power</span><span>💧 water</span><span>😊 happy!</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm new town -->
+  <div id="confirm" class="hidden">
+    <div class="start-card">
+      <div class="logo">🔄</div>
+      <p>Start a brand new town?</p>
+      <div class="row">
+        <button class="play yes" id="confirmYes">✔️</button>
+        <button class="play no" id="confirmNo">✖️</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+  <div id="confetti"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
