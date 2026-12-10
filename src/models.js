@@ -337,3 +337,211 @@ export function emojiTexture(emoji, bubble = true) {
   emojiTex.set(key, t);
   return t;
 }
+
+// ---------- play places and services ----------
+function kid(color) {
+  const g = new THREE.Group();
+  g.add(mesh(geo.cyl, mat(color), 0.03, 0.08, 0.03, 0, 0.06, 0));
+  g.add(mesh(geo.sphere, mat('#f1c27d'), 0.03, 0.03, 0.03, 0, 0.13, 0));
+  return g;
+}
+
+export function makePlayground() {
+  const g = new THREE.Group();
+  g.add(box(0.96, 0.04, 0.96, mat('#8fdc6a'), 0, 0.02, 0, false));
+  g.add(box(0.5, 0.045, 0.5, mat('#f6dfa4'), 0.18, 0.023, 0.18, false)); // sand pit
+  // slide
+  const slide = new THREE.Group();
+  slide.add(box(0.03, 0.32, 0.03, mat('#ff595e'), -0.08, 0.16, -0.05));
+  slide.add(box(0.03, 0.32, 0.03, mat('#ff595e'), -0.08, 0.16, 0.05));
+  slide.add(box(0.14, 0.03, 0.14, mat('#ffca3a'), -0.08, 0.32, 0));
+  const chute = box(0.4, 0.02, 0.1, mat('#1982c4'), 0.08, 0.18, 0);
+  chute.rotation.z = -0.75; slide.add(chute);
+  slide.position.set(-0.22, 0, -0.22);
+  g.add(slide);
+  // swings
+  const frame = mat('#6a4c93');
+  g.add(box(0.03, 0.34, 0.03, frame, 0.05, 0.17, -0.38));
+  g.add(box(0.03, 0.34, 0.03, frame, 0.42, 0.17, -0.38));
+  g.add(box(0.4, 0.03, 0.03, frame, 0.235, 0.34, -0.38));
+  const swings = [];
+  for (const x of [0.15, 0.32]) {
+    const sw = new THREE.Group();
+    sw.position.set(x, 0.33, -0.38);
+    sw.add(box(0.005, 0.22, 0.005, mat('#555555'), -0.03, -0.11, 0, false));
+    sw.add(box(0.005, 0.22, 0.005, mat('#555555'), 0.03, -0.11, 0, false));
+    sw.add(box(0.08, 0.015, 0.05, mat('#ff924c'), 0, -0.22, 0));
+    const k = kid(x < 0.2 ? '#ff99c8' : '#8ac926'); k.position.y = -0.24; sw.add(k);
+    g.add(sw); swings.push(sw);
+  }
+  // see-saw
+  const saw = new THREE.Group();
+  saw.position.set(0.2, 0.07, 0.25);
+  g.add(box(0.04, 0.07, 0.04, mat('#555555'), 0.2, 0.035, 0.25));
+  saw.add(box(0.44, 0.02, 0.05, mat('#ff595e'), 0, 0.01, 0));
+  const k1 = kid('#1982c4'); k1.position.set(-0.18, 0.0, 0); saw.add(k1);
+  const k2 = kid('#ffca3a'); k2.position.set(0.18, 0.0, 0); saw.add(k2);
+  g.add(saw);
+  // ball
+  g.add(mesh(geo.sphere, mat('#ff595e'), 0.04, 0.04, 0.04, -0.3, 0.06, 0.3));
+  g.userData.swings = swings;
+  g.userData.saw = saw;
+  return g;
+}
+
+export function makeFunFair() {
+  const g = new THREE.Group();
+  g.add(box(0.98, 0.04, 0.98, mat('#ffe0f0'), 0, 0.02, 0, false));
+  const leg = mat('#ffffff');
+  for (const s of [-1, 1]) {
+    const a = box(0.03, 0.75, 0.03, leg, s * 0.16, 0.37, -0.12); a.rotation.z = s * 0.35; g.add(a);
+    const b = box(0.03, 0.75, 0.03, leg, s * 0.16, 0.37, 0.12); b.rotation.z = s * 0.35; g.add(b);
+  }
+  const wheel = new THREE.Group();
+  wheel.position.set(0, 0.72, 0);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.015, 6, 24), mat('#ff4fa3'));
+  ring.position.z = 0.1; wheel.add(ring);
+  const ring2 = ring.clone(); ring2.position.z = -0.1; wheel.add(ring2);
+  const cabins = [];
+  const cc = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c', '#00bbf9', '#f15bb5'];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const spoke = box(0.01, 0.4, 0.01, mat('#ffffff'), Math.cos(a) * 0.2, Math.sin(a) * 0.2, 0, false);
+    spoke.rotation.z = a - Math.PI / 2; wheel.add(spoke);
+    const cab = new THREE.Group();
+    cab.position.set(Math.cos(a) * 0.4, Math.sin(a) * 0.4, 0);
+    cab.add(box(0.1, 0.08, 0.14, mat(cc[i]), 0, -0.06, 0));
+    wheel.add(cab); cabins.push(cab);
+  }
+  wheel.add(mesh(geo.sphere, mat('#ffd166', { emissive: '#ffb703', emissiveIntensity: 0.5 }), 0.05, 0.05, 0.05));
+  g.add(wheel);
+  // ticket booth and balloons
+  g.add(box(0.16, 0.18, 0.14, mat('#ffffff'), -0.36, 0.11, 0.36));
+  g.add(mesh(geo.cone4, mat('#ff4fa3'), 0.14, 0.1, 0.14, -0.36, 0.25, 0.36));
+  for (const [x, c] of [[0.3, '#ff595e'], [0.36, '#ffca3a'], [0.42, '#1982c4']]) {
+    g.add(box(0.004, 0.25, 0.004, mat('#999999'), x, 0.16, 0.38, false));
+    g.add(mesh(geo.sphere, mat(c), 0.04, 0.05, 0.04, x, 0.31, 0.38));
+  }
+  g.userData.wheel = wheel;
+  g.userData.cabins = cabins;
+  return g;
+}
+
+export function makeSchool() {
+  const g = new THREE.Group();
+  g.add(box(0.98, 0.03, 0.98, mat('#9ad77a'), 0, 0.015, 0, false));
+  g.add(box(0.98, 0.035, 0.35, mat('#e07a5f'), 0, 0.018, 0.3, false)); // running track
+  const brick = mat('#f4a261');
+  g.add(box(0.86, 0.5, 0.45, brick, 0, 0.28, -0.2));
+  g.add(box(0.3, 0.7, 0.45, brick, 0, 0.38, -0.2));
+  windowsOn(g, 0.86, 0.4, 0.45, 0.08, 2, 4, true, false);
+  g.add(box(0.9, 0.04, 0.5, mat('#264653'), 0, 0.55, -0.2));
+  g.add(mesh(gableGeo, mat('#264653'), 0.34, 0.3, 0.5, 0, 0.74, -0.2));
+  // clock
+  g.add(cyl(0.07, 0.02, mat('#ffffff'), 0, 0.62, 0.03).rotateX(Math.PI / 2));
+  g.add(box(0.12, 0.2, 0.02, mat('#8d5a3b'), 0, 0.12, 0.035, false));
+  // flag
+  g.add(cyl(0.01, 0.5, mat('#9e9e9e'), 0.4, 0.27, 0.1, 6));
+  const flag = box(0.14, 0.09, 0.01, mat('#2a9d8f'), 0.47, 0.47, 0.1);
+  g.add(flag);
+  g.userData.flag = flag;
+  // yellow school bus
+  const bus = new THREE.Group();
+  bus.add(box(0.36, 0.13, 0.14, mat('#ffbe0b'), 0, 0.1, 0));
+  bus.add(box(0.3, 0.05, 0.145, nightMats.window, 0.01, 0.13, 0, false));
+  bus.add(box(0.36, 0.015, 0.145, mat('#222222'), 0, 0.08, 0, false));
+  bus.position.set(-0.2, 0, 0.3);
+  g.add(bus);
+  return g;
+}
+
+export function makeHospital() {
+  const g = new THREE.Group();
+  g.add(box(0.98, 0.03, 0.98, mat('#d8e2dc'), 0, 0.015, 0, false));
+  const white = mat('#f8f9fa');
+  g.add(box(0.8, 1.1, 0.55, white, 0, 0.58, -0.15));
+  g.add(box(0.5, 0.35, 0.3, white, 0, 0.2, 0.25));
+  windowsOn(g, 0.8, 0.95, 0.55, 0.15, 4, 4, false, true);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+    g.add(box(0.1, 0.1, 0.02, nightMats.window, -0.3 + c * 0.2, 0.25 + r * 0.22, 0.13, false));
+  }
+  // red cross signs
+  const red = mat('#e63946', { emissive: '#e63946', emissiveIntensity: 0.4 });
+  g.add(box(0.2, 0.06, 0.02, red, 0, 0.95, 0.135, false));
+  g.add(box(0.06, 0.2, 0.02, red, 0, 0.95, 0.135, false));
+  // helipad
+  g.add(cyl(0.2, 0.02, mat('#2b2d42'), 0, 1.14, -0.15));
+  g.add(box(0.02, 0.012, 0.16, mat('#ffffff'), -0.05, 1.155, -0.15, false));
+  g.add(box(0.02, 0.012, 0.16, mat('#ffffff'), 0.05, 1.155, -0.15, false));
+  g.add(box(0.1, 0.012, 0.02, mat('#ffffff'), 0, 1.155, -0.15, false));
+  g.add(box(0.5, 0.03, 0.12, mat('#e63946'), 0, 0.38, 0.42));
+  return g;
+}
+
+export function makeRescueStation() {
+  const g = new THREE.Group();
+  g.add(box(0.98, 0.03, 0.98, mat('#cfd8dc'), 0, 0.015, 0, false));
+  const red = mat('#d62828');
+  g.add(box(0.8, 0.5, 0.6, red, 0, 0.28, -0.1));
+  g.add(box(0.84, 0.05, 0.64, mat('#ffffff'), 0, 0.55, -0.1));
+  for (const x of [-0.2, 0.2]) {
+    g.add(box(0.3, 0.32, 0.02, mat('#eeeeee'), x, 0.19, 0.205, false));
+    for (let i = 0; i < 4; i++) g.add(box(0.3, 0.01, 0.025, mat('#bbbbbb'), x, 0.07 + i * 0.08, 0.21, false));
+  }
+  // tower with flashing light
+  g.add(box(0.2, 0.9, 0.2, red, 0.3, 0.45, -0.3));
+  g.add(box(0.24, 0.05, 0.24, mat('#ffffff'), 0.3, 0.92, -0.3));
+  const light = mesh(geo.sphere, new THREE.MeshStandardMaterial({ color: '#ff3b3b', emissive: '#ff0000', emissiveIntensity: 0.5 }), 0.06, 0.06, 0.06, 0.3, 1.0, -0.3, false);
+  g.add(light);
+  g.userData.blink = light;
+  return g;
+}
+
+// rescue vehicles drive out to help
+export function makeVehicle(kind) {
+  const g = new THREE.Group();
+  const wm = mat('#263238');
+  const wheels = (len) => { for (const [x, z] of [[-len, 0.07], [len, 0.07], [-len, -0.07], [len, -0.07]]) g.add(box(0.07, 0.07, 0.02, wm, x, 0.04, z, false)); };
+  let lights = [];
+  if (kind === 'truck') {
+    g.add(box(0.4, 0.12, 0.15, mat('#d62828'), 0, 0.1, 0));
+    g.add(box(0.12, 0.09, 0.15, mat('#d62828'), 0.15, 0.2, 0));
+    g.add(box(0.06, 0.05, 0.155, nightMats.window, 0.17, 0.21, 0, false));
+    g.add(box(0.3, 0.02, 0.06, mat('#cccccc'), -0.05, 0.18, 0)); // ladder
+    wheels(0.12);
+  } else if (kind === 'ambulance') {
+    g.add(box(0.34, 0.16, 0.15, mat('#ffffff'), 0, 0.12, 0));
+    g.add(box(0.34, 0.03, 0.152, mat('#e63946'), 0, 0.12, 0, false));
+    g.add(box(0.06, 0.05, 0.155, nightMats.window, 0.14, 0.16, 0, false));
+    wheels(0.1);
+  } else {
+    g.add(box(0.3, 0.12, 0.15, mat('#f77f00'), 0, 0.1, 0));
+    g.add(box(0.12, 0.08, 0.14, mat('#f77f00'), -0.02, 0.2, 0));
+    const blade = box(0.03, 0.08, 0.24, mat('#adb5bd'), 0.19, 0.06, 0); blade.rotation.y = 0.3; g.add(blade);
+    wheels(0.09);
+  }
+  const red = new THREE.MeshStandardMaterial({ color: '#ff3b3b', emissive: '#ff0000', emissiveIntensity: 1 });
+  const blue = new THREE.MeshStandardMaterial({ color: kind === 'plow' ? '#ffd166' : '#3b82ff', emissive: kind === 'plow' ? '#ffb703' : '#1e5bff', emissiveIntensity: 0 });
+  const top = kind === 'ambulance' ? 0.21 : kind === 'truck' ? 0.255 : 0.25;
+  g.add(box(0.03, 0.025, 0.04, red, 0.05, top, 0.035, false));
+  g.add(box(0.03, 0.025, 0.04, blue, 0.05, top, -0.035, false));
+  lights = [red, blue];
+  g.userData.lights = lights;
+  return g;
+}
+
+// flames for a building on fire
+export function makeFire() {
+  const g = new THREE.Group();
+  const flames = [];
+  const cols = ['#ff6d00', '#ffab00', '#ff3d00'];
+  for (let i = 0; i < 5; i++) {
+    const f = new THREE.Mesh(geo.cone8, new THREE.MeshStandardMaterial({ color: cols[i % 3], emissive: cols[i % 3], emissiveIntensity: 1.2, transparent: true, opacity: 0.9, flatShading: true }));
+    f.position.set((Math.random() - 0.5) * 0.4, 0, (Math.random() - 0.5) * 0.4);
+    f.userData.base = 0.15 + Math.random() * 0.15;
+    f.userData.ph = Math.random() * 6;
+    g.add(f); flames.push(f);
+  }
+  g.userData.flames = flames;
+  return g;
+}

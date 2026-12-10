@@ -67,6 +67,12 @@ export function sfx(name) {
     case 'bulldoze': noise(t, 0.35, 0.5, 400); tone(140, t, 0.3, 'sawtooth', 0.15, 70); break;
     case 'error': tone(220, t, 0.15, 'square', 0.15); tone(185, t + 0.13, 0.22, 'square', 0.15); break;
     case 'pop': tone(500, t, 0.1, 'sine', 0.35, 1200); break;
+    case 'siren': for (let i = 0; i < 4; i++) { tone(880, t + i * 0.3, 0.15, 'triangle', 0.12); tone(660, t + i * 0.3 + 0.15, 0.15, 'triangle', 0.12); } break;
+    case 'alarm': tone(1046, t, 0.1, 'square', 0.08); tone(1046, t + 0.18, 0.1, 'square', 0.08); break;
+    case 'spray': noise(t, 0.18, 0.3, 2500); break;
+    case 'splash': noise(t, 0.5, 0.45, 1800); tone(700, t, 0.3, 'sine', 0.15, 300); break;
+    case 'heal': [659, 784, 988, 1319].forEach((f, i) => tone(f, t + i * 0.08, 0.3, 'sine', 0.25)); break;
+    case 'whoosh': noise(t, 0.4, 0.35, 1200); tone(300, t, 0.3, 'sine', 0.08, 900); break;
     case 'grumpy': tone(330, t, 0.18, 'triangle', 0.2, 220); break;
   }
 }

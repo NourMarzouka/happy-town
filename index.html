@@ -42,7 +42,8 @@
     <button class="round small" id="btnSpeed" title="Speed">▶️</button>
     <button class="round small" id="btnMusic" title="Music">🎵</button>
     <button class="round small" id="btnSound" title="Sound">🔊</button>
-    <button class="round small" id="btnNew" title="New town">🔄</button>
+    <button class="round small" id="btnNew" title="Start again">🔄</button>
+    <button class="round small" id="btnHome" title="Menu">🏠</button>
     <div class="gap"></div>
     <button class="round small" id="camL" title="Turn">↪️</button>
     <button class="round small" id="camR" title="Turn">↩️</button>
@@ -68,8 +69,12 @@
       <h1>Happy Town</h1>
       <p>Build a town and make everyone smile!</p>
       <button id="btnPlay" class="play">▶️</button>
-      <div class="start-help">
-        <span>🛣️ roads</span><span>🏠 homes</span><span>⚡ power</span><span>💧 water</span><span>😊 happy!</span>
+      <div class="adv-title">Adventures</div>
+      <div class="advs">
+        <button class="adv" data-mode="snow"><span class="e">❄️</span>Snow storm</button>
+        <button class="adv" data-mode="fire"><span class="e">🔥</span>Fire rescue</button>
+        <button class="adv" data-mode="sick"><span class="e">🚑</span>Get well</button>
+        <button class="adv" data-mode="kids"><span class="e">🛝</span>Kids' town</button>
       </div>
     </div>
   </div>
@@ -82,6 +87,19 @@
       <div class="row">
         <button class="play yes" id="confirmYes">✔️</button>
         <button class="play no" id="confirmNo">✖️</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Adventure won -->
+  <div id="win" class="hidden">
+    <div class="start-card">
+      <div class="logo">🏆 <span id="winIco">❄️</span></div>
+      <h1>Hooray!</h1>
+      <div class="win-stars" id="winStars">⭐⭐⭐⭐</div>
+      <div class="row">
+        <button class="play" id="winMenu">🏠</button>
+        <button class="play blue" id="winAgain">🔁</button>
       </div>
     </div>
   </div>
