@@ -1,0 +1,831 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import * as M from './models.js';
+import * as S from './sim.js';
+import { initAudio, sfx, setSfx, setMusic } from './audio.js';
+
+const { N } = S;
+const SAVE_KEY = 'happy-town-save-v1';
+const TICK_MS = 1400;
+
+// ---------- renderer, scene, camera ----------
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+const scene = new THREE.Scene();
+const skyDay = new THREE.Color('#8fd3ff');
+const skyDusk = new THREE.Color('#ffb38a');
+const skyNight = new THREE.Color('#1d2a52');
+scene.background = skyDay.clone();
+scene.fog = new THREE.Fog(scene.background, 38, 75);
+
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(14, 16, 18);
+
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.1;
+controls.minDistance = 6;
+controls.maxDistance = 40;
+controls.minPolarAngle = 0.35;
+controls.maxPolarAngle = 1.2;
+controls.screenSpacePanning = false;
+
+const hemi = new THREE.HemisphereLight('#e8f6ff', '#6a8f4e', 1.4);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff4d6', 2.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera;
+sc.left = -16; sc.right = 16; sc.top = 16; sc.bottom = -16; sc.near = 1; sc.far = 80;
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.02;
+scene.add(sun, sun.target);
+
+// ---------- island and sea ----------
+function grassTexture() {
+  const c = document.createElement('canvas');
+  const px = 16;
+  c.width = c.height = N * px;
+  const x = c.getContext('2d');
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    x.fillStyle = (i + j) % 2 ? '#8bd46e' : '#82cc66';
+    x.fillRect(i * px, j * px, px, px);
+  }
+  for (let k = 0; k < 900; k++) {
+    x.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,80,0,0.07)';
+    x.fillRect(Math.random() * c.width, Math.random() * c.height, 2, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+const ground = new THREE.Mesh(
+  new THREE.BoxGeometry(N, 0.6, N),
+  [M.mat('#a0703d'), M.mat('#a0703d'), new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95 }), M.mat('#a0703d'), M.mat('#a0703d'), M.mat('#a0703d')],
+);
+ground.position.y = -0.3;
+ground.receiveShadow = true;
+scene.add(ground);
+const sand = new THREE.Mesh(new THREE.BoxGeometry(N + 1.6, 0.5, N + 1.6), M.mat('#f6dfa4'));
+sand.position.y = -0.42;
+sand.receiveShadow = true;
+scene.add(sand);
+
+const seaGeo = new THREE.PlaneGeometry(140, 140, 70, 70);
+seaGeo.rotateX(-Math.PI / 2);
+const seaBase = seaGeo.attributes.position.array.slice();
+const sea = new THREE.Mesh(seaGeo, new THREE.MeshStandardMaterial({ color: '#3fb6e8', roughness: 0.35, metalness: 0.1, flatShading: true, transparent: true, opacity: 0.92 }));
+sea.position.y = -0.45;
+sea.receiveShadow = true;
+scene.add(sea);
+
+// a few boats and clouds for life
+const clouds = [];
+for (let i = 0; i < 9; i++) {
+  const c = M.makeCloud();
+  c.position.set(Math.random() * 70 - 35, 9 + Math.random() * 5, Math.random() * 60 - 30);
+  c.userData.speed = 0.3 + Math.random() * 0.4;
+  scene.add(c); clouds.push(c);
+}
+const boats = [];
+for (let i = 0; i < 3; i++) {
+  const b = new THREE.Group();
+  b.add(M.box(0.8, 0.18, 0.3, M.mat('#ffffff'), 0, 0, 0));
+  b.add(M.box(0.3, 0.2, 0.22, M.mat(['#ff6b6b', '#4d96ff', '#ffd93d'][i]), -0.1, 0.18, 0));
+  const sail = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.7, 3), M.mat('#fffaf0'));
+  sail.position.set(0.15, 0.45, 0); sail.scale.z = 0.2; sail.castShadow = true;
+  b.add(sail);
+  b.userData = { r: N / 2 + 4 + i * 2.5, a: Math.random() * 6.28, sp: 0.04 + i * 0.015 };
+  scene.add(b); boats.push(b);
+}
+
+// ---------- helpers ----------
+const tilePos = (x, z) => new THREE.Vector3(x - N / 2 + 0.5, 0, z - N / 2 + 0.5);
+
+let state = load() || S.newState();
+let tool = 'look';
+let speed = 1;
+let paused = false;
+
+const tileObjs = new Array(N * N).fill(null);
+const bubbles = new Array(N * N).fill(null);
+const pops = []; // spawn animations
+const particles = [];
+const floaters = [];
+const world = new THREE.Group();
+scene.add(world);
+
+function buildMesh(t, x, z) {
+  let o = null;
+  switch (t.t) {
+    case 'road': {
+      const [n, e, s, w] = S.roadNeighbours(state, x, z);
+      o = M.makeRoad(n, e, s, w, (x * 7 + z * 3) % 4 === 0);
+      break;
+    }
+    case 'house': o = M.makeHouse(t.lvl || 1, t.seed); o.rotation.y = faceRoad(x, z); break;
+    case 'shop': o = M.makeShop(t.seed); o.rotation.y = faceRoad(x, z); break;
+    case 'park': o = M.makePark(); break;
+    case 'power': o = M.makeTurbine(); o.rotation.y = 0.6; break;
+    case 'water': o = M.makeWaterTower(); break;
+    case 'hall': o = M.makeTownHall(); break;
+    default:
+      if (t.tree) {
+        o = new THREE.Group();
+        const sd = t.seed || 7;
+        const r = sd % 3;
+        for (let i = 0; i <= r; i++) {
+          const tr = M.makeTree(undefined, 0.9 + ((sd * (i + 3)) % 40) / 100);
+          tr.position.set(((sd * (i + 1) * 13) % 60) / 100 - 0.3, 0, ((sd * (i + 2) * 7) % 60) / 100 - 0.3);
+          o.add(tr);
+        }
+      }
+  }
+  return o;
+}
+
+// Turn houses and shops so their front door faces a road
+function faceRoad(x, z) {
+  const [n, e, s, w] = S.roadNeighbours(state, x, z);
+  if (s) return 0;
+  if (e) return Math.PI / 2;
+  if (n) return Math.PI;
+  if (w) return -Math.PI / 2;
+  return 0;
+}
+
+function refreshTile(x, z, animate = false) {
+  if (!S.inside(x, z)) return;
+  const i = S.idx(x, z);
+  if (tileObjs[i]) { world.remove(tileObjs[i]); tileObjs[i] = null; }
+  const o = buildMesh(state.grid[i], x, z);
+  if (o) {
+    o.position.add(tilePos(x, z));
+    world.add(o);
+    tileObjs[i] = o;
+    if (animate) { o.scale.setScalar(0.01); pops.push({ o, t: 0 }); }
+  }
+}
+
+function refreshAround(x, z) {
+  for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+    const t = S.inside(x + dx, z + dz) && S.get(state, x + dx, z + dz);
+    if (t && (t.t === 'road' || t.t === 'house' || t.t === 'shop')) refreshTile(x + dx, z + dz);
+  }
+}
+
+function rebuildAll() {
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) refreshTile(x, z);
+  for (let i = 0; i < N * N; i++) if (bubbles[i]) { world.remove(bubbles[i]); bubbles[i] = null; }
+  cars.forEach((c) => world.remove(c.mesh));
+  cars.length = 0;
+}
+
+// ---------- bubbles (thought icons above buildings) ----------
+function setBubble(x, z, emoji, height) {
+  const i = S.idx(x, z);
+  let b = bubbles[i];
+  if (!emoji) {
+    if (b) { world.remove(b); bubbles[i] = null; }
+    return;
+  }
+  if (!b) {
+    b = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false }));
+    b.scale.set(0.7, 0.7, 0.7);
+    b.renderOrder = 10;
+    world.add(b);
+    bubbles[i] = b;
+  }
+  if (b.userData.emoji !== emoji) {
+    b.material.map = M.emojiTexture(emoji);
+    b.material.needsUpdate = true;
+    b.userData.emoji = emoji;
+  }
+  b.userData.base = tilePos(x, z).setY(height);
+  b.userData.phase = (x * 3 + z * 5) % 7;
+}
+
+function heightOf(t) {
+  if (t.t === 'house') return [0, 0.95, 1.25, 1.95][t.lvl || 1];
+  if (t.t === 'shop') return 1.1;
+  return 1;
+}
+
+function updateBubbles() {
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+    const t = S.get(state, x, z);
+    if (t.t !== 'house' && t.t !== 'shop') { if (bubbles[S.idx(x, z)]) setBubble(x, z, null); continue; }
+    let e = null;
+    if (t.problems && t.problems.length) e = S.PROBLEMS[t.problems[0]].emoji;
+    else if (t.t === 'house' && t.happy >= 85 && (state.tick + x + z) % 9 === 0) e = '😊';
+    setBubble(x, z, e, heightOf(t));
+  }
+}
+
+// ---------- cars ----------
+const cars = [];
+const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+function roadTiles() {
+  const r = [];
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (S.isRoad(state, x, z)) r.push([x, z]);
+  return r;
+}
+function nextRoad(c) {
+  const opts = [];
+  for (let d = 0; d < 4; d++) {
+    const nx = c.x + DIRS[d][0], nz = c.z + DIRS[d][1];
+    if (S.isRoad(state, nx, nz) && !(nx === c.px && nz === c.pz)) opts.push([nx, nz]);
+  }
+  if (!opts.length) return [c.px, c.pz]; // dead end: turn around
+  return opts[Math.floor(Math.random() * opts.length)];
+}
+function laneOffset(fx, fz, tx, tz) {
+  // drive on the right side of the road
+  const dx = tx - fx, dz = tz - fz;
+  return new THREE.Vector3(-dz * 0.17, 0, dx * 0.17);
+}
+function syncCars(dt) {
+  const roads = roadTiles();
+  const want = Math.min(Math.floor(state.pop / 5) + (roads.length > 3 ? 2 : 0), Math.floor(roads.length * 0.7), 70);
+  if (cars.length < want && roads.length > 1 && Math.random() < dt * 3) {
+    const [x, z] = roads[Math.floor(Math.random() * roads.length)];
+    const c = { x, z, px: x, pz: z, mesh: M.makeCar(), p: Math.random() };
+    const [nx, nz] = nextRoad(c);
+    if (!(nx === x && nz === z)) {
+      c.nx = nx; c.nz = nz;
+      c.mesh.scale.setScalar(0.01);
+      world.add(c.mesh); cars.push(c);
+    }
+  } else if (cars.length > want && Math.random() < dt) {
+    const c = cars.pop(); world.remove(c.mesh);
+  }
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const c = cars[i];
+    if (!S.isRoad(state, c.x, c.z) || !S.isRoad(state, c.nx, c.nz)) { world.remove(c.mesh); cars.splice(i, 1); continue; }
+    const jam = jamAt(c.nx, c.nz);
+    c.p += dt * (jam ? 0.45 : 1.3) * speed * (paused ? 0 : 1);
+    if (c.p >= 1) {
+      c.p -= 1;
+      c.px = c.x; c.pz = c.z; c.x = c.nx; c.z = c.nz;
+      const [nx, nz] = nextRoad(c);
+      c.nx = nx; c.nz = nz;
+    }
+    const a = tilePos(c.x, c.z), b = tilePos(c.nx, c.nz);
+    const off = laneOffset(c.x, c.z, c.nx, c.nz);
+    c.mesh.position.lerpVectors(a, b, c.p).add(off).setY(0.04);
+    const yaw = Math.atan2(-(c.nz - c.z), c.nx - c.x);
+    let d = yaw - c.mesh.rotation.y;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    c.mesh.rotation.y += d * Math.min(1, dt * 10);
+    if (c.mesh.scale.x < 1) c.mesh.scale.setScalar(Math.min(1, c.mesh.scale.x + dt * 3));
+  }
+}
+function jamAt(x, z) {
+  for (const [dx, dz] of DIRS) {
+    if (!S.inside(x + dx, z + dz)) continue;
+    const t = S.get(state, x + dx, z + dz);
+    if (t.jam) return true;
+  }
+  return false;
+}
+
+// ---------- cursor and coverage overlay ----------
+const cursor = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.45, depthWrite: false }));
+cursor.visible = false;
+scene.add(cursor);
+
+const overlay = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false }), N * N);
+overlay.renderOrder = 2;
+overlay.visible = false;
+scene.add(overlay);
+function showCoverage(type) {
+  if (type !== 'power' && type !== 'water') { overlay.visible = false; return; }
+  const r = type === 'power' ? S.POWER_RADIUS : S.WATER_RADIUS;
+  const plants = [];
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (S.get(state, x, z).t === type) plants.push([x, z]);
+  const m = new THREE.Matrix4();
+  let n = 0;
+  overlay.material.color.set(type === 'power' ? '#ffd23f' : '#3fa9ff');
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+    if (plants.some(([px, pz]) => Math.hypot(px - x, pz - z) <= r)) {
+      m.makeTranslation(x - N / 2 + 0.5, 0.06, z - N / 2 + 0.5);
+      overlay.setMatrixAt(n++, m);
+    }
+  }
+  overlay.count = n;
+  overlay.instanceMatrix.needsUpdate = true;
+  overlay.visible = true;
+}
+
+// ---------- effects ----------
+const puffGeo = new THREE.IcosahedronGeometry(0.12, 0);
+function puff(x, z, color = '#ffffff', n = 10) {
+  const base = tilePos(x, z);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(puffGeo, new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.9, flatShading: true }));
+    m.position.copy(base).add(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.1, (Math.random() - 0.5) * 0.6));
+    const v = new THREE.Vector3((Math.random() - 0.5) * 1.5, 1 + Math.random(), (Math.random() - 0.5) * 1.5);
+    scene.add(m);
+    particles.push({ m, v, life: 0.8 });
+  }
+}
+function floatEmoji(x, z, emoji, h = 1.1) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.emojiTexture(emoji, false), transparent: true, depthWrite: false }));
+  s.scale.set(0.45, 0.45, 0.45);
+  s.position.copy(tilePos(x, z)).setY(h);
+  s.renderOrder = 11;
+  scene.add(s);
+  floaters.push({ s, life: 1.3 });
+}
+
+// ---------- day and night ----------
+const tmpC = new THREE.Color();
+function updateDayNight() {
+  const t = state.time; // 0..1, 0.25 = sunrise-ish, 0.5 noon, 0.8 sunset
+  const sunAngle = (t - 0.25) * Math.PI * 2; // 0 at sunrise
+  const elev = Math.sin(sunAngle); // -1..1
+  const day = THREE.MathUtils.smoothstep(elev, -0.15, 0.25);
+  const dusk = Math.max(0, 1 - Math.abs(elev) * 4) * 0.8;
+  tmpC.copy(skyNight).lerp(skyDay, day).lerp(skyDusk, dusk * (1 - Math.abs(day - 0.5)));
+  scene.background.copy(tmpC);
+  scene.fog.color.copy(tmpC);
+  sun.position.set(Math.cos(sunAngle) * 25, Math.max(4, elev * 30), 12);
+  sun.intensity = 0.25 + day * 2.3;
+  sun.color.set(dusk > 0.3 ? '#ffc58a' : '#fff4d6');
+  hemi.intensity = 0.5 + day * 0.95;
+  const night = 1 - day;
+  M.nightMats.window.emissiveIntensity = night * 3.2;
+  M.nightMats.lamp.emissiveIntensity = night * 3;
+  M.nightMats.headlight.emissiveIntensity = 0.2 + night * 3;
+  M.nightMats.taillight.emissiveIntensity = 0.2 + night * 2;
+  renderer.toneMappingExposure = 0.85 + day * 0.25;
+}
+
+// ---------- UI ----------
+const $ = (id) => document.getElementById(id);
+const toolbar = $('toolbar');
+const toolBtns = {};
+for (const [key, def] of Object.entries(S.TOOLS)) {
+  const b = document.createElement('button');
+  b.className = 'tool';
+  b.innerHTML = `<span class="e">${def.emoji}</span><span class="p">${def.cost ? '🪙' + def.cost : '&nbsp;'}</span>`;
+  b.onclick = () => selectTool(key);
+  toolbar.appendChild(b);
+  toolBtns[key] = b;
+}
+function selectTool(key) {
+  tool = key;
+  sfx('click');
+  for (const k in toolBtns) toolBtns[k].classList.toggle('sel', k === key);
+  showCoverage(key);
+  $('info').classList.add('hidden');
+  // with a build tool, one finger builds and two fingers move the camera
+  if (key === 'look') {
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  } else {
+    controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
+  }
+}
+
+let lastMoney = -1;
+function updateUI() {
+  const money = Math.floor(state.money);
+  $('money').textContent = money;
+  if (lastMoney >= 0 && money > lastMoney + 20) bump('pill-money');
+  lastMoney = money;
+  $('pop').textContent = state.pop;
+  const mood = state.mood;
+  $('moodFace').textContent = mood >= 70 ? '😊' : mood >= 40 ? '😐' : '😠';
+  const mb = $('moodBar');
+  mb.style.width = mood + '%';
+  mb.style.background = mood >= 70 ? '#5ccf6a' : mood >= 40 ? '#ffc93c' : '#ff6b6b';
+  setBar('powerBar', state.powerUse, state.powerCap);
+  setBar('waterBar', state.waterUse, state.waterCap);
+  $('stars').textContent = state.stars;
+  for (const [k, def] of Object.entries(S.TOOLS)) toolBtns[k].classList.toggle('poor', def.cost > state.money);
+
+  // goal card
+  const g = S.GOALS[state.goal];
+  if (g) {
+    $('goalIco').textContent = g.ico;
+    $('goalText').textContent = g.text;
+    $('goalBar').style.width = Math.max(0, Math.min(1, g.val(state) / g.need)) * 100 + '%';
+  } else {
+    $('goalIco').textContent = '🏆';
+    $('goalText').textContent = 'You did it all! Keep building!';
+    $('goalBar').style.width = '100%';
+  }
+
+  // hint: show the most common problem and pulse the tool that fixes it
+  const p = state.topProblem && S.PROBLEMS[state.topProblem];
+  for (const k in toolBtns) toolBtns[k].classList.remove('pulse');
+  if (p) {
+    $('hint').classList.remove('hidden');
+    $('hintIco').textContent = p.emoji;
+    $('hintFix').textContent = S.TOOLS[p.fix].emoji;
+    toolBtns[p.fix].classList.add('pulse');
+  } else {
+    $('hint').classList.add('hidden');
+  }
+}
+function setBar(id, use, cap) {
+  const el = $(id);
+  const v = cap ? Math.min(1, use / cap) : use ? 1 : 0;
+  el.style.width = (cap ? v * 100 : use ? 100 : 0) + '%';
+  el.classList.toggle('over', use > cap);
+}
+function bump(id) {
+  const el = $(id);
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+}
+function shake(id) {
+  const el = $(id);
+  el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+}
+let toastTimer = 0;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 900);
+}
+
+function confetti() {
+  const box = $('confetti');
+  const colors = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff99c8'];
+  for (let i = 0; i < 80; i++) {
+    const d = document.createElement('div');
+    d.className = 'conf';
+    d.style.left = Math.random() * 100 + 'vw';
+    d.style.background = colors[i % colors.length];
+    d.style.animationDuration = 1.6 + Math.random() * 1.6 + 's';
+    d.style.animationDelay = Math.random() * 0.4 + 's';
+    box.appendChild(d);
+    setTimeout(() => d.remove(), 3800);
+  }
+  const s = document.createElement('div');
+  s.className = 'bigstar'; s.textContent = '⭐';
+  box.appendChild(s);
+  setTimeout(() => s.remove(), 1700);
+}
+
+function checkGoals() {
+  const g = S.GOALS[state.goal];
+  if (g && g.val(state) >= g.need) {
+    state.goal++;
+    state.stars++;
+    state.money += 100;
+    sfx('star');
+    confetti();
+    const el = $('goal');
+    el.classList.remove('done'); void el.offsetWidth; el.classList.add('done');
+    save();
+  }
+}
+
+// info card for the look tool
+function showInfo(x, z) {
+  const t = S.get(state, x, z);
+  const names = { house: 'Home', shop: 'Shop', park: 'Park', power: 'Wind turbine', water: 'Water tower', hall: 'Town hall', road: 'Road' };
+  if (!names[t.t]) { $('info').classList.add('hidden'); return; }
+  $('infoTitle').textContent = names[t.t] + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
+  const rows = [];
+  const need = (emoji, ok) => `<div class="need ${ok ? 'good' : 'bad'}">${emoji}<small>${ok ? '✅' : '❌'}</small></div>`;
+  if (t.t === 'house' || t.t === 'shop') {
+    const pr = t.problems || [];
+    rows.push(need('🛣️', !pr.includes('road')));
+    rows.push(need('💡', !pr.includes('power')));
+    if (t.t === 'house') {
+      rows.push(need('🚰', !pr.includes('water')));
+      rows.push(need('🚗', !pr.includes('traffic')));
+      if (state.pop >= 20) rows.push(need('🛒', !pr.includes('shop')));
+    } else {
+      rows.push(need('👨‍👩‍👧', !pr.includes('people')));
+    }
+    const h = t.happy ?? 60;
+    $('infoFace').textContent = h >= 70 ? '😊' : h >= 40 ? '😐' : '😠';
+  } else {
+    $('infoFace').textContent = { park: '🌳', power: '⚡', water: '💧', hall: '🏛️', road: '🛣️' }[t.t];
+    if (t.t === 'power') rows.push(`<div class="need">💡 ${S.POWER_CAP}</div>`);
+    if (t.t === 'water') rows.push(`<div class="need">🚰 ${S.WATER_CAP}</div>`);
+    if (t.t === 'park') rows.push(`<div class="need">😊 +</div>`);
+    if (t.t === 'hall') rows.push(`<div class="need">🪙 +2</div>`);
+  }
+  $('infoRows').innerHTML = rows.join('');
+  $('info').classList.remove('hidden');
+  sfx('pop');
+}
+$('infoClose').onclick = () => $('info').classList.add('hidden');
+
+// ---------- input ----------
+const ray = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const ndc = new THREE.Vector2();
+function tileAt(ev) {
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const p = new THREE.Vector3();
+  if (!ray.ray.intersectPlane(groundPlane, p)) return null;
+  const x = Math.floor(p.x + N / 2), z = Math.floor(p.z + N / 2);
+  return S.inside(x, z) ? [x, z] : null;
+}
+
+const activePointers = new Map();
+let painting = false;
+let lastTile = null;
+let downAt = null;
+
+canvas.addEventListener('pointerdown', (ev) => {
+  activePointers.set(ev.pointerId, ev);
+  if (activePointers.size > 1) { painting = false; return; }
+  if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+  downAt = { x: ev.clientX, y: ev.clientY };
+  if (tool === 'look') return;
+  painting = true;
+  lastTile = null;
+  const t = tileAt(ev);
+  if (t) applyTool(t[0], t[1]);
+});
+canvas.addEventListener('pointermove', (ev) => {
+  if (activePointers.has(ev.pointerId)) activePointers.set(ev.pointerId, ev);
+  const t = tileAt(ev);
+  updateCursor(t);
+  if (painting && t && (tool === 'road' || tool === 'bulldoze')) {
+    // fill in gaps when dragging fast so roads are continuous
+    if (lastTile) {
+      let [x, z] = lastTile;
+      while (x !== t[0] || z !== t[1]) {
+        if (x !== t[0]) x += Math.sign(t[0] - x); else z += Math.sign(t[1] - z);
+        applyTool(x, z);
+      }
+    } else applyTool(t[0], t[1]);
+  }
+});
+function endPointer(ev) {
+  activePointers.delete(ev.pointerId);
+  if (tool === 'look' && downAt && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 8) {
+    const t = tileAt(ev);
+    if (t) showInfo(t[0], t[1]);
+  }
+  downAt = null;
+  painting = false;
+  lastTile = null;
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', () => { cursor.visible = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+function updateCursor(t) {
+  if (!t || tool === 'look') { cursor.visible = false; return; }
+  cursor.visible = true;
+  cursor.position.copy(tilePos(t[0], t[1])).setY(0.05);
+  const ok = S.canPlace(state, tool, t[0], t[1]) && S.TOOLS[tool].cost <= state.money;
+  cursor.material.color.set(tool === 'bulldoze' ? (ok ? '#ff9f43' : '#ffffff') : ok ? '#7dff8a' : '#ff6b6b');
+}
+
+let lastErr = 0;
+function applyTool(x, z) {
+  if (lastTile && lastTile[0] === x && lastTile[1] === z) return;
+  lastTile = [x, z];
+  const def = S.TOOLS[tool];
+  const t = S.get(state, x, z);
+  if (tool === 'bulldoze') {
+    if (!S.canPlace(state, tool, x, z)) return;
+    if (t.t === 'empty') { t.tree = 0; }
+    else {
+      state.money += Math.floor((S.TOOLS[t.t]?.cost || 0) / 2);
+      S.set(state, x, z, { t: 'empty' });
+    }
+    sfx('bulldoze');
+    puff(x, z, '#c8a27a', 12);
+    refreshTile(x, z);
+    refreshAround(x, z);
+    setBubble(x, z, null);
+    afterChange();
+    return;
+  }
+  if (!S.canPlace(state, tool, x, z)) {
+    if (tool !== 'road' && performance.now() - lastErr > 400) { sfx('error'); lastErr = performance.now(); }
+    return;
+  }
+  if (def.cost > state.money) {
+    if (performance.now() - lastErr > 600) { sfx('error'); shake('pill-money'); toast('🪙❌'); lastErr = performance.now(); }
+    return;
+  }
+  state.money -= def.cost;
+  const hadTree = t.tree;
+  S.set(state, x, z, { t: tool, lvl: tool === 'house' ? 1 : undefined });
+  if (hadTree) puff(x, z, '#74c69d', 8);
+  sfx(tool === 'road' ? 'road' : 'build');
+  if (tool !== 'road') puff(x, z);
+  refreshTile(x, z, true);
+  refreshAround(x, z);
+  afterChange();
+}
+
+function afterChange() {
+  // update power/water/happiness straight away so kids see the result
+  const keepTime = state.time, keepMoney = state.money, keepTick = state.tick;
+  S.step(state);
+  state.time = keepTime; state.money = keepMoney; state.tick = keepTick;
+  updateBubbles();
+  updateUI();
+  showCoverage(tool);
+  checkGoals();
+}
+
+// camera buttons
+function orbit(angle) {
+  const off = camera.position.clone().sub(controls.target);
+  off.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+  camTarget = controls.target.clone().add(off);
+}
+let camTarget = null;
+function zoom(f) {
+  const off = camera.position.clone().sub(controls.target).multiplyScalar(f);
+  const len = THREE.MathUtils.clamp(off.length(), controls.minDistance, controls.maxDistance);
+  off.setLength(len);
+  camTarget = controls.target.clone().add(off);
+}
+$('camL').onclick = () => { orbit(Math.PI / 4); sfx('click'); };
+$('camR').onclick = () => { orbit(-Math.PI / 4); sfx('click'); };
+$('camIn').onclick = () => { zoom(0.75); sfx('click'); };
+$('camOut').onclick = () => { zoom(1.33); sfx('click'); };
+
+// top buttons
+let soundOn = true, musicOn = true;
+$('btnSound').onclick = () => { soundOn = !soundOn; setSfx(soundOn); $('btnSound').textContent = soundOn ? '🔊' : '🔇'; sfx('click'); };
+$('btnMusic').onclick = () => { musicOn = !musicOn; setMusic(musicOn); $('btnMusic').style.opacity = musicOn ? 1 : 0.4; sfx('click'); };
+$('btnSpeed').onclick = () => {
+  if (paused) { paused = false; speed = 1; } else if (speed === 1) speed = 3; else { paused = true; }
+  $('btnSpeed').textContent = paused ? '⏸️' : speed === 3 ? '⏩' : '▶️';
+  sfx('click');
+};
+$('btnNew').onclick = () => { $('confirm').classList.remove('hidden'); sfx('click'); };
+$('confirmNo').onclick = () => { $('confirm').classList.add('hidden'); sfx('click'); };
+$('confirmYes').onclick = () => {
+  state = S.newState();
+  rebuildAll();
+  afterChange();
+  save();
+  $('confirm').classList.add('hidden');
+  sfx('star');
+};
+
+$('btnPlay').onclick = () => {
+  initAudio();
+  sfx('star');
+  $('start').classList.add('hidden');
+  for (const id of ['topbar', 'goal', 'cam', 'toolbar']) $(id).classList.remove('hidden');
+  selectTool(S.GOALS[state.goal] ? 'road' : 'look');
+  updateUI();
+};
+
+// ---------- save / load ----------
+function save() {
+  try {
+    const grid = state.grid.map((t) => ({ t: t.t, lvl: t.lvl, seed: t.seed, tree: t.tree, happy: t.happy && Math.round(t.happy), grow: t.grow }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, grid, v: 1 }));
+  } catch (e) { /* storage might be full or blocked; the game still works */ }
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (s && s.v === 1 && s.grid && s.grid.length === N * N) return s;
+  } catch (e) { /* ignore broken save */ }
+  return null;
+}
+setInterval(save, 5000);
+window.addEventListener('pagehide', save);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+// ---------- main loop ----------
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+rebuildAll();
+afterChange();
+
+let lastTs = 0;
+let acc = 0;
+let elapsed = 0;
+function frame(ts = 0) {
+  const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0.016;
+  lastTs = ts;
+  elapsed += dt;
+  const started = $('start').classList.contains('hidden');
+
+  if (started && !paused) {
+    acc += dt * 1000 * speed;
+    while (acc >= TICK_MS) {
+      acc -= TICK_MS;
+      const events = S.step(state);
+      for (const e of events) {
+        if (e.type === 'grow') { refreshTile(e.x, e.z, true); puff(e.x, e.z, '#ffe066', 14); sfx('grow'); floatEmoji(e.x, e.z, '🎉', 1.6); }
+        else if (e.type === 'shrink') { refreshTile(e.x, e.z, true); puff(e.x, e.z, '#9e9e9e', 8); sfx('grumpy'); }
+        else if (e.type === 'coin') { floatEmoji(e.x, e.z, '🪙'); }
+      }
+      if (events.some((e) => e.type === 'coin') && Math.random() < 0.3) sfx('coin');
+      updateBubbles();
+      updateUI();
+      checkGoals();
+    }
+  }
+
+  // animate world
+  for (let i = 0; i < N * N; i++) {
+    const o = tileObjs[i];
+    if (!o) continue;
+    if (o.userData.spin) o.userData.spin.rotation.z -= dt * 3 * (paused ? 0.2 : 1);
+    if (o.userData.spray) o.userData.spray.scale.setScalar(0.05 + Math.sin(elapsed * 6 + i) * 0.015);
+    if (o.userData.flag) o.userData.flag.rotation.y = Math.sin(elapsed * 3) * 0.3;
+    const b = bubbles[i];
+    if (b) b.position.copy(b.userData.base).setY(b.userData.base.y + Math.sin(elapsed * 2.5 + b.userData.phase) * 0.06);
+  }
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i];
+    p.t += dt * 3;
+    p.o.scale.setScalar(Math.max(0.01, Math.min(1.2, easeOutBack(Math.min(1, p.t)))));
+    if (p.t >= 1) { p.o.scale.setScalar(1); pops.splice(i, 1); }
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    p.v.y -= dt * 3;
+    p.m.position.addScaledVector(p.v, dt);
+    p.m.material.opacity = Math.max(0, p.life / 0.8);
+    p.m.scale.setScalar(0.5 + (0.8 - p.life));
+    if (p.life <= 0) { scene.remove(p.m); p.m.material.dispose(); particles.splice(i, 1); }
+  }
+  for (let i = floaters.length - 1; i >= 0; i--) {
+    const f = floaters[i];
+    f.life -= dt;
+    f.s.position.y += dt * 0.8;
+    f.s.material.opacity = Math.min(1, f.life * 2);
+    if (f.life <= 0) { scene.remove(f.s); f.s.material.dispose(); floaters.splice(i, 1); }
+  }
+  syncCars(dt);
+
+  // sea waves
+  const pos = seaGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = seaBase[i * 3], z = seaBase[i * 3 + 2];
+    pos.array[i * 3 + 1] = Math.sin(x * 0.6 + elapsed * 1.2) * 0.06 + Math.cos(z * 0.5 + elapsed) * 0.06;
+  }
+  pos.needsUpdate = true;
+  seaGeo.computeVertexNormals();
+
+  for (const c of clouds) {
+    c.position.x += dt * c.userData.speed;
+    if (c.position.x > 40) c.position.x = -40;
+  }
+  for (const b of boats) {
+    b.userData.a += dt * b.userData.sp;
+    const { r, a } = b.userData;
+    b.position.set(Math.cos(a) * r, -0.35 + Math.sin(elapsed * 2 + r) * 0.05, Math.sin(a) * r);
+    b.rotation.y = -a;
+  }
+  if (!started) { // slow turn behind the start screen
+    const off = camera.position.clone().sub(controls.target);
+    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.08);
+    camera.position.copy(controls.target).add(off);
+  }
+  if (camTarget) {
+    camera.position.lerp(camTarget, Math.min(1, dt * 6));
+    if (camera.position.distanceTo(camTarget) < 0.02) camTarget = null;
+  }
+  // keep the camera over the island
+  controls.target.x = THREE.MathUtils.clamp(controls.target.x, -N / 2, N / 2);
+  controls.target.z = THREE.MathUtils.clamp(controls.target.z, -N / 2, N / 2);
+  controls.target.y = 0;
+
+  updateDayNight();
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+function easeOutBack(t) {
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+requestAnimationFrame(frame);
+
+// let the page tell us it's alive (for automated checks)
+window.__town = { get state() { return state; }, selectTool, applyTool: (x, z) => { lastTile = null; applyTool(x, z); }, step: () => S.step(state) };
