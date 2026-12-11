@@ -61,13 +61,13 @@ function next() {
 }
 function browserSay(text, lang) {
   const synth = window.speechSynthesis;
-  if (!synth) return;
+  if (!synth) { next(); return; }
   // say words only: no emoji, arrows or symbols
   const clean = text.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}·•]/gu, ' ').replace(/\s+/g, ' ').trim();
   if (!clean) { next(); return; }
   const ar = lang === 'ar';
   const v = bestVoice(ar);
-  if (ar && !v) return; // without an Arabic voice the device would read Arabic letters badly, so stay quiet
+  if (ar && !v) { next(); return; } // without an Arabic voice the device would read Arabic letters badly: skip, but go on
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = v ? v.lang : ar ? 'ar-SA' : 'en-US';
   if (v) u.voice = v;

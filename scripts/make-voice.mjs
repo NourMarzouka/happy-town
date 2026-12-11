@@ -26,7 +26,7 @@ const main = fs.readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
 for (const re of [/const TIPS = \{([\s\S]*?)\};/, /const FACTS = \{([\s\S]*?)\};/, /const names = \{([^}]*)\}/]) {
   for (const m of main.match(re)[1].matchAll(/: '([^']+)'/g)) keys.add(m[1]);
 }
-['Adventure complete!', 'You did it all! Keep building!', 'My towns', 'Where do you want to build your town?', 'Unlimited coins'].forEach((k) => keys.add(k));
+['Tree', 'Adventure complete!', 'You did it all! Keep building!', 'My towns', 'Where do you want to build your town?', 'Unlimited coins'].forEach((k) => keys.add(k));
 
 const out = new URL('../src/voice/clips.json', import.meta.url);
 const clips = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : {};
