@@ -111,7 +111,7 @@ export function newState(region = 'green') {
     pop: 0, mood: 70, powerUse: 0, powerCap: 0, waterUse: 0, waterCap: 0,
     income: 0, winter: false, snowLevel: 0,
     stats: { fires: 0, healed: 0, snow: 0, kittens: 0, gifts: 0, lanterns: 0, planted: 0, turbines: 0, treasure: 0 },
-    level: 0,
+    level: 0, gv: 2, // gv = version of the goal list
     scenario: null,
   };
   const c = Math.floor(N / 2);

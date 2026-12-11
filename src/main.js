@@ -1515,7 +1515,11 @@ function save() {
 function load(key) {
   try {
     const s = JSON.parse(localStorage.getItem(key));
-    if (s && s.v === 1 && s.grid && s.grid.length === N * N) return s;
+    if (s && s.v === 1 && s.grid && s.grid.length === N * N) {
+      // version 4 added the mosque goal after the school goal: move older progress past it
+      if (s.gv !== 2) { if (!s.scenario && s.goal > 7) s.goal++; s.gv = 2; }
+      return s;
+    }
   } catch (e) { /* ignore broken save */ }
   return null;
 }
