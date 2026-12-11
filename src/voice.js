@@ -11,6 +11,8 @@ let voices = [];
 function loadVoices() { try { voices = window.speechSynthesis?.getVoices() || []; } catch (e) { voices = []; } }
 loadVoices();
 window.speechSynthesis?.addEventListener?.('voiceschanged', loadVoices);
+const FEMALE = /female|woman|zira|aria|jenny|samantha|karen|moira|tessa|victoria|susan|hazel|libby|sonia|emma|\bava\b|allison|google us english|zariyah|salma|hoda|laila|layla|mariam|amany|fatima|sana|noura|rana|hala|amina|iman|reem|aysha|mona|lana|google العربية/i;
+const MALE = /\bmale\b|\bman\b|naayf|hamed|shakir|maged|majed|tarik|omar|david|mark|guy|daniel|alex|fred|george|ryan|james|thomas|christopher|\beric\b|roger|steffan/i;
 function bestVoice(ar) {
   if (!voices.length) loadVoices();
   let best = null, bestScore = -1e9;
@@ -25,6 +27,10 @@ function bestVoice(ar) {
     if (ar) { if (lang === 'ar-sa') sc += 8; else if (lang === 'ar-eg' || lang === 'ar-ae') sc += 5; }
     else if (lang === 'en-us' || lang === 'en-gb') sc += 5;
     if (v.localService === false) sc += 5;
+    // a child-like voice: Ana is a real kid's voice; otherwise a light female voice, pitched up below
+    if (/\bana\b|child|kid/i.test(name)) sc += 120;
+    else if (FEMALE.test(name)) sc += 40;
+    else if (MALE.test(name)) sc -= 40;
     if (sc > bestScore) { bestScore = sc; best = v; }
   }
   return best;
@@ -76,8 +82,10 @@ function browserSay(text, lang) {
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = v ? v.lang : ar ? 'ar-SA' : 'en-US';
   if (v) u.voice = v;
-  u.rate = ar ? 0.85 : 0.92;
-  u.pitch = ar ? 1 : 1.1; // a raised pitch makes Arabic voices sound strange
+  // sound like a child: higher pitch, a little lively, but slow enough for small children to follow
+  const kid = v && /\bana\b|child|kid/i.test(v.name || '');
+  u.rate = ar ? 0.9 : 0.98;
+  u.pitch = kid ? 1.2 : ar ? 1.55 : 1.7;
   const my = turn;
   u.onend = () => { if (my === turn) next(); };
   synth.speak(u);
