@@ -938,6 +938,7 @@ let lastTile = null;
 let downAt = null;
 
 canvas.addEventListener('pointerdown', (ev) => {
+  if (drive.active) return; // no building while driving
   activePointers.set(ev.pointerId, ev);
   if (activePointers.size > 1) { painting = false; return; }
   if (ev.button !== 0 && ev.pointerType === 'mouse') return;
@@ -953,7 +954,7 @@ canvas.addEventListener('pointermove', (ev) => {
   if (activePointers.has(ev.pointerId)) activePointers.set(ev.pointerId, ev);
   const t = tileAt(ev);
   updateCursor(t);
-  if (painting && t && (tool === 'road' || tool === 'bulldoze')) {
+  if (painting && t && !drive.active && (tool === 'road' || tool === 'bulldoze')) {
     // fill in gaps when dragging fast so roads are continuous
     if (lastTile) {
       let [x, z] = lastTile;
@@ -966,6 +967,7 @@ canvas.addEventListener('pointermove', (ev) => {
 });
 function endPointer(ev) {
   activePointers.delete(ev.pointerId);
+  if (drive.active) { downAt = null; painting = false; return; }
   if (tool === 'look' && downAt && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 8) {
     const t = tileAt(ev);
     if (life.pick(ray.ray)) { /* said hello to a person or pet */ }
@@ -1089,7 +1091,7 @@ let strokeSaved = false;
 function snapshot(force = false) {
   if (strokeSaved && !force) return; // one undo step per finger stroke
   strokeSaved = true;
-  undoStack.push({ grid: JSON.stringify(state.grid), money: state.money });
+  undoStack.push({ grid: JSON.stringify(state.grid), money: state.money, stars: state.stars, planted: state.stats.planted, turbines: state.stats.turbines });
   if (undoStack.length > 20) undoStack.shift();
   $('btnUndo').classList.remove('off');
 }
@@ -1097,7 +1099,10 @@ function undo() {
   const u = undoStack.pop();
   if (!u) { sfx('error'); return; }
   state.grid = JSON.parse(u.grid);
-  state.money = u.money;
+  // keep goal rewards earned since then (goals never go backwards), but undo the build counters
+  state.money = u.money + Math.max(0, state.stars - u.stars) * 100;
+  state.stats.planted = u.planted;
+  state.stats.turbines = u.turbines;
   rebuildAll();
   afterChange();
   syncFires(); syncRoadSnow();
@@ -1160,8 +1165,18 @@ function newCreative() {
   s.creative = true;
   return s;
 }
+// leave drive mode quietly when the game changes under it
+function resetDrive() {
+  if (!drive.active) return;
+  drive.exit();
+  $('drivepad').classList.add('hidden');
+  controls.enabled = true;
+  camera.position.set(14, 16, 18);
+  controls.target.set(0, 0, 0);
+}
 function startGame(mode) {
   initAudio();
+  resetDrive();
   sfx('star');
   save();
   state = mode === 'free' ? load(SAVE_KEY) || S.newState()
@@ -1181,6 +1196,7 @@ function startGame(mode) {
   if (state.scenario) toast(S.SCENARIOS[state.scenario].ico);
 }
 function goMenu() {
+  resetDrive();
   save();
   $('start').classList.remove('hidden');
   $('win').classList.add('hidden');
