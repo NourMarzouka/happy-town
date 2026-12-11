@@ -32,7 +32,9 @@ function bestVoice(ar) {
 
 let audio = null;
 let queue = [];
+let turn = 0; // goes up whenever speech is stopped, so late callbacks from old sentences do nothing
 export function stopSpeech() {
+  turn++;
   queue = [];
   if (audio) { audio.pause(); audio = null; }
   try { window.speechSynthesis?.cancel(); } catch (e) { /* ignore */ }
@@ -52,9 +54,12 @@ function next() {
   const text = sayText(en, lang);
   const clip = CLIPS[lang + '|' + text];
   if (clip) {
-    audio = new Audio(clip);
-    audio.onended = audio.onerror = () => { audio = null; next(); };
-    audio.play().catch(() => { audio = null; browserSay(text, lang); });
+    const my = turn;
+    const a = new Audio(clip);
+    audio = a;
+    const done = () => { if (my !== turn || audio !== a) return; audio = null; return true; };
+    a.onended = a.onerror = () => { if (done()) next(); };
+    a.play().catch(() => { if (done()) browserSay(text, lang); });
     return;
   }
   browserSay(text, lang);
@@ -73,6 +78,7 @@ function browserSay(text, lang) {
   if (v) u.voice = v;
   u.rate = ar ? 0.85 : 0.92;
   u.pitch = ar ? 1 : 1.1; // a raised pitch makes Arabic voices sound strange
-  u.onend = () => next();
+  const my = turn;
+  u.onend = () => { if (my === turn) next(); };
   synth.speak(u);
 }
