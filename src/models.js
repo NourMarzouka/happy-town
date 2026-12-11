@@ -545,3 +545,120 @@ export function makeFire() {
   g.userData.flames = flames;
   return g;
 }
+
+// ---------- town life: people, pets and surprises ----------
+const SKIN = ['#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#ffdbac'];
+const CLOTHES = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#6a4c93', '#ff924c', '#f15bb5', '#00bbf9', '#ffffff'];
+export function makePerson(child = false) {
+  const g = new THREE.Group();
+  const s = child ? 0.7 : 1;
+  const body = new THREE.Group();
+  body.add(mesh(geo.cyl, mat(pick(['#264653', '#3d5a80', '#6d6875', '#283618'])), 0.022 * s, 0.07 * s, 0.022 * s, 0, 0.035 * s, 0, false));
+  body.add(mesh(geo.cyl6, mat(pick(CLOTHES)), 0.035 * s, 0.09 * s, 0.035 * s, 0, 0.11 * s, 0));
+  body.add(mesh(geo.sphere, mat(pick(SKIN)), 0.032 * s, 0.032 * s, 0.032 * s, 0, 0.18 * s, 0, false));
+  if (Math.random() < 0.5) body.add(mesh(geo.sphere, mat(pick(['#3b2a20', '#1d1d1d', '#a0522d', '#f4d35e'])), 0.034 * s, 0.018 * s, 0.034 * s, 0, 0.2 * s, -0.004, false));
+  else if (child && Math.random() < 0.5) body.add(mesh(geo.cone8, mat(pick(CLOTHES)), 0.03, 0.05, 0.03, 0, 0.225 * s, 0, false));
+  g.add(body);
+  g.userData.body = body;
+  return g;
+}
+
+export function makePet(kind) {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  if (kind === 'dog') {
+    const c = mat(pick(['#c68642', '#ffffff', '#3b2a20', '#e9c46a']));
+    body.add(box(0.12, 0.06, 0.06, c, 0, 0.07, 0));
+    body.add(box(0.06, 0.06, 0.05, c, 0.07, 0.11, 0));
+    body.add(box(0.02, 0.035, 0.015, mat('#3b2a20'), 0.06, 0.15, 0.022, false));
+    body.add(box(0.02, 0.035, 0.015, mat('#3b2a20'), 0.06, 0.15, -0.022, false));
+    body.add(box(0.025, 0.02, 0.03, mat('#222222'), 0.105, 0.11, 0, false));
+    const tail = box(0.05, 0.012, 0.012, c, -0.08, 0.1, 0, false); tail.rotation.z = 0.7; body.add(tail);
+    body.userData.tail = tail;
+    for (const [x, z] of [[-0.04, 0.02], [0.04, 0.02], [-0.04, -0.02], [0.04, -0.02]]) body.add(box(0.018, 0.05, 0.018, c, x, 0.025, z, false));
+  } else if (kind === 'cat' || kind === 'kitten') {
+    const s = kind === 'kitten' ? 0.8 : 1;
+    const c = mat(pick(['#f4a261', '#adb5bd', '#2b2d42', '#fefae0', '#e76f51']));
+    body.add(box(0.1 * s, 0.05 * s, 0.05 * s, c, 0, 0.06 * s, 0));
+    body.add(mesh(geo.sphere, c, 0.037 * s, 0.035 * s, 0.037 * s, 0.065 * s, 0.1 * s, 0));
+    for (const z of [0.018, -0.018]) { const e = mesh(geo.cone4, c, 0.014 * s, 0.03 * s, 0.014 * s, 0.065 * s, 0.14 * s, z * s, false); body.add(e); }
+    const tail = box(0.012 * s, 0.08 * s, 0.012 * s, c, -0.06 * s, 0.1 * s, 0, false); tail.rotation.z = 0.3; body.add(tail);
+    body.userData.tail = tail;
+    for (const [x, z] of [[-0.035, 0.015], [0.035, 0.015], [-0.035, -0.015], [0.035, -0.015]]) body.add(box(0.014 * s, 0.04 * s, 0.014 * s, c, x * s, 0.02 * s, z * s, false));
+  } else if (kind === 'duck') {
+    body.add(mesh(geo.sphere, mat('#fff3b0'), 0.07, 0.05, 0.05, 0, 0.03, 0));
+    body.add(mesh(geo.sphere, mat('#fff3b0'), 0.035, 0.035, 0.035, 0.05, 0.09, 0));
+    body.add(box(0.035, 0.012, 0.025, mat('#ff9f1c'), 0.09, 0.085, 0, false));
+  }
+  g.add(body);
+  g.userData.body = body;
+  return g;
+}
+
+export function makeBird() {
+  const g = new THREE.Group();
+  const m = mat(pick(['#ffffff', '#2b2d42', '#ffca3a', '#90e0ef']));
+  g.add(box(0.14, 0.05, 0.05, m, 0, 0, 0, false));
+  const wings = [];
+  for (const sgn of [1, -1]) {
+    const pivot = new THREE.Group();
+    pivot.add(box(0.07, 0.01, 0.14, m, 0, 0, sgn * 0.07, false));
+    g.add(pivot); wings.push(pivot);
+  }
+  g.add(box(0.03, 0.015, 0.02, mat('#ff9f1c'), 0.085, 0, 0, false));
+  g.userData.wings = wings;
+  return g;
+}
+
+export function makeButterfly() {
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: pick(['#ff99c8', '#fcf6bd', '#a9def9', '#e4c1f9', '#ffb703']), side: THREE.DoubleSide, flatShading: true });
+  const wings = [];
+  for (const sgn of [1, -1]) {
+    const pivot = new THREE.Group();
+    const w = new THREE.Mesh(geo.box, m); w.scale.set(0.05, 0.004, 0.06); w.position.z = sgn * 0.03;
+    pivot.add(w); g.add(pivot); wings.push(pivot);
+  }
+  g.userData.wings = wings;
+  return g;
+}
+
+// a treasure chest that sparkles
+export function makeChest() {
+  const g = new THREE.Group();
+  g.add(box(0.24, 0.14, 0.16, mat('#a0522d'), 0, 0.07, 0));
+  const lid = box(0.25, 0.06, 0.17, mat('#cd853f'), 0, 0.17, 0);
+  g.add(lid);
+  g.add(box(0.26, 0.03, 0.03, mat('#ffd700', { metalness: 0.6, roughness: 0.3 }), 0, 0.1, 0.075, false));
+  g.add(box(0.04, 0.05, 0.02, mat('#ffd700', { metalness: 0.6, roughness: 0.3 }), 0, 0.12, 0.085, false));
+  const glow = new THREE.Mesh(geo.sphere0, new THREE.MeshStandardMaterial({ color: '#fff6a0', emissive: '#ffe066', emissiveIntensity: 2, transparent: true, opacity: 0.85 }));
+  glow.scale.setScalar(0.05); glow.position.y = 0.3;
+  g.add(glow);
+  g.userData.glow = glow;
+  return g;
+}
+
+// a string of lanterns and a crescent moon for a decorated home
+export function makeLanterns(h) {
+  const g = new THREE.Group();
+  const cols = ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#f15bb5'];
+  for (let i = 0; i < 5; i++) {
+    const m = new THREE.MeshStandardMaterial({ color: cols[i], emissive: cols[i], emissiveIntensity: 0.9, flatShading: true });
+    const l = mesh(geo.sphere0, m, 0.035, 0.05, 0.035, -0.32 + i * 0.16, h - 0.04 - Math.sin((i / 4) * Math.PI) * 0.06, 0.36, false);
+    g.add(l);
+  }
+  g.add(box(0.66, 0.008, 0.008, mat('#5d4037'), 0, h, 0.36, false));
+  const moon = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 6, 14, Math.PI * 1.3), new THREE.MeshStandardMaterial({ color: '#ffe066', emissive: '#ffd23f', emissiveIntensity: 1 }));
+  moon.position.set(0, h + 0.18, 0.3);
+  moon.rotation.z = 0.9;
+  g.add(moon);
+  return g;
+}
+
+export function makeBalloon() {
+  const g = new THREE.Group();
+  const c = pick(CLOTHES.slice(0, 8));
+  g.add(mesh(geo.sphere, new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, flatShading: false }), 0.12, 0.15, 0.12, 0, 0.3, 0, false));
+  g.add(box(0.005, 0.25, 0.005, mat('#ffffff'), 0, 0.1, 0, false));
+  return g;
+}
