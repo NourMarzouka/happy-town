@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as M from './models.js';
 import * as S from './sim.js';
 import { initAudio, sfx, setSfx, setMusic } from './audio.js';
+import { t as tr, applyLang, toggleLang } from './i18n.js';
 
 const { N } = S;
 const SAVE_KEY = 'happy-town-save-v1';
@@ -687,11 +688,11 @@ function updateUI() {
   const g = S.goalList(state)[state.goal];
   if (g) {
     $('goalIco').textContent = g.ico;
-    $('goalText').textContent = g.text;
+    $('goalText').textContent = tr(g.text);
     $('goalBar').style.width = Math.max(0, Math.min(1, g.val(state) / g.need)) * 100 + '%';
   } else {
     $('goalIco').textContent = '🏆';
-    $('goalText').textContent = state.scenario ? 'Adventure complete!' : 'You did it all! Keep building!';
+    $('goalText').textContent = tr(state.scenario ? 'Adventure complete!' : 'You did it all! Keep building!');
     $('goalBar').style.width = '100%';
   }
 
@@ -786,7 +787,7 @@ function showInfo(x, z) {
   const t = S.get(state, x, z);
   const names = { house: 'Home', shop: 'Shop', park: 'Park', power: 'Wind turbine', water: 'Water tower', hall: 'Town hall', road: 'Road', play: 'Playground', fun: 'Fun fair', school: 'School', hospital: 'Hospital', rescue: 'Rescue station' };
   if (!names[t.t]) { $('info').classList.add('hidden'); return; }
-  $('infoTitle').textContent = names[t.t] + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
+  $('infoTitle').textContent = tr(names[t.t]) + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
   const rows = [];
   const need = (emoji, ok) => `<div class="need ${ok ? 'good' : 'bad'}">${emoji}<small>${ok ? '✅' : '❌'}</small></div>`;
   if (t.t === 'house' || t.t === 'shop') {
@@ -1042,6 +1043,8 @@ $('btnHome').onclick = goMenu;
 $('winMenu').onclick = goMenu;
 $('winAgain').onclick = () => startGame(state.scenario);
 markDone();
+applyLang();
+$('btnLang').onclick = () => { toggleLang(); sfx('click'); updateUI(); };
 
 // ---------- save / load ----------
 function save() {

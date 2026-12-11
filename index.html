@@ -66,16 +66,17 @@
   <div id="start">
     <div class="start-card">
       <div class="logo">🏡🌳🚗</div>
-      <h1>Happy Town</h1>
-      <p>Build a town and make everyone smile!</p>
+      <h1 data-i18n="Happy Town">Happy Town</h1>
+      <p data-i18n="Build a town and make everyone smile!">Build a town and make everyone smile!</p>
       <button id="btnPlay" class="play">▶️</button>
-      <div class="adv-title">Adventures</div>
+      <div class="adv-title" data-i18n="Adventures">Adventures</div>
       <div class="advs">
-        <button class="adv" data-mode="snow"><span class="e">❄️</span>Snow storm</button>
-        <button class="adv" data-mode="fire"><span class="e">🔥</span>Fire rescue</button>
-        <button class="adv" data-mode="sick"><span class="e">🚑</span>Get well</button>
-        <button class="adv" data-mode="kids"><span class="e">🛝</span>Kids' town</button>
+        <button class="adv" data-mode="snow"><span class="e">❄️</span><span data-i18n="Snow storm">Snow storm</span></button>
+        <button class="adv" data-mode="fire"><span class="e">🔥</span><span data-i18n="Fire rescue">Fire rescue</span></button>
+        <button class="adv" data-mode="sick"><span class="e">🚑</span><span data-i18n="Get well">Get well</span></button>
+        <button class="adv" data-mode="kids"><span class="e">🛝</span><span data-i18n="Kids' town">Kids' town</span></button>
       </div>
+      <button id="btnLang" class="lang">🌐 العربية</button>
     </div>
   </div>
 
@@ -83,7 +84,7 @@
   <div id="confirm" class="hidden">
     <div class="start-card">
       <div class="logo">🔄</div>
-      <p>Start a brand new town?</p>
+      <p data-i18n="Start a brand new town?">Start a brand new town?</p>
       <div class="row">
         <button class="play yes" id="confirmYes">✔️</button>
         <button class="play no" id="confirmNo">✖️</button>
@@ -95,7 +96,7 @@
   <div id="win" class="hidden">
     <div class="start-card">
       <div class="logo">🏆 <span id="winIco">❄️</span></div>
-      <h1>Hooray!</h1>
+      <h1 data-i18n="Hooray!">Hooray!</h1>
       <div class="win-stars" id="winStars">⭐⭐⭐⭐</div>
       <div class="row">
         <button class="play" id="winMenu">🏠</button>

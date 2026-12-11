@@ -172,3 +172,8 @@ button { font-family: inherit; cursor: pointer; border: none; }
   #cam { flex-direction: row; flex-wrap: wrap; width: 110px; justify-content: flex-end; }
   #cam .gap { display: none; }
 }
+
+.lang { margin-top: 16px; background: #f1f5f9; border-radius: 16px; padding: 8px 18px; font-size: 17px; font-weight: 800; color: #3b4a5a; box-shadow: 0 3px 0 #c9d6e3; }
+[dir=rtl] body, [dir=rtl] button { font-family: "Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, sans-serif; }
+[dir=rtl] .start-card h1 { font-size: 42px; }
+[dir=rtl] #goal { padding: 8px 8px 8px 14px; }
