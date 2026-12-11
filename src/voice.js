@@ -1,5 +1,5 @@
 // Speaking for children who can't read yet.
-// 1) If a recorded clip of the sentence is bundled (made by scripts/make-voice.mjs, e.g. with HUMAIN Voice), play it.
+// 1) If a recorded clip of the sentence is bundled (made by scripts/make-voice.mjs), play it.
 // 2) Otherwise use the clearest voice on the device, with fully vowelled Arabic so it is pronounced right.
 import { t as tr, getLang } from './i18n.js';
 import { SAY_AR } from './say-ar.js';

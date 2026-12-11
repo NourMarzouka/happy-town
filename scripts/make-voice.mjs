@@ -1,7 +1,7 @@
 // Records every sentence the game says, with a real text-to-speech service, into src/voice/clips.json.
 // The clips are bundled into the game, so players need no internet and no key.
 //
-// Works with any service that follows the OpenAI speech request format, such as HUMAIN Voice:
+// Works with any service that follows the OpenAI speech request format:
 //   TTS_URL=https://<speech endpoint>/v1/audio/speech TTS_KEY=... TTS_VOICE=<voice> [TTS_MODEL=...] \
 //   [LANGS=ar,en] node scripts/make-voice.mjs
 // If ffmpeg is installed, clips are squeezed to small mono MP3s (about 5 KB per sentence).
