@@ -9,8 +9,13 @@ import { createDrive } from './drive.js';
 import './parents.js';
 
 const { N } = S;
-const SAVE_KEY = 'happy-town-save-v1';
+const SAVE_KEY = 'happy-town-save-v1'; // the single town of older versions
 const CREATIVE_KEY = 'happy-town-creative-v1';
+const TOWNS_KEY = 'happy-town-towns';
+const townKey = (id) => 'happy-town-town-' + id;
+const READ_KEY = 'happy-town-read';
+let readAloud = true;
+try { readAloud = localStorage.getItem(READ_KEY) !== '0'; } catch (e) { /* ignore */ }
 const TICK_MS = 1400;
 
 // ---------- renderer, scene, camera ----------
@@ -55,14 +60,23 @@ sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 
 // ---------- island and sea ----------
-function grassTexture() {
+const ZONE_COLORS = { g: ['#8bd46e', '#82cc66'], s: ['#f3d79c', '#eccd8b'], r: ['#a7bf7f', '#9db574'] };
+function grassTexture(s) {
   const c = document.createElement('canvas');
   const px = 16;
   c.width = c.height = N * px;
   const x = c.getContext('2d');
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-    x.fillStyle = (i + j) % 2 ? '#8bd46e' : '#82cc66';
+    const z = s ? S.zoneAt(s, i, j) : 'g';
+    x.fillStyle = ZONE_COLORS[z][(i + j) % 2];
     x.fillRect(i * px, j * px, px, px);
+  }
+  // soft ripples on sand dunes
+  if (s && s.zone && s.zone.includes('s')) {
+    x.strokeStyle = 'rgba(190,140,70,0.18)';
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (S.zoneAt(s, i, j) === 's') {
+      x.beginPath(); x.arc(i * px + 8, j * px + 14, 7, Math.PI * 1.15, Math.PI * 1.85); x.stroke();
+    }
   }
   for (let k = 0; k < 900; k++) {
     x.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(0,80,0,0.07)';
@@ -116,7 +130,7 @@ for (let i = 0; i < 3; i++) {
 // ---------- helpers ----------
 const tilePos = (x, z) => new THREE.Vector3(x - N / 2 + 0.5, 0, z - N / 2 + 0.5);
 
-let state = load(SAVE_KEY) || S.newState();
+let state = (() => { const t = listTowns()[0]; return (t && load(townKey(t.id))) || S.newState(); })();
 let tool = 'look';
 let speed = 1;
 let paused = false;
@@ -160,6 +174,8 @@ function buildMesh(t, x, z) {
     case 'play': o = M.makePlayground(); break;
     case 'fun': o = M.makeFunFair(); break;
     case 'school': o = M.makeSchool(); o.rotation.y = faceRoad(x, z); break;
+    case 'mosque': o = M.makeMosque(); o.rotation.y = faceRoad(x, z); break;
+    case 'mountain': o = M.makeMountain(t.seed || 5, S.zoneAt(state, x, z) === 's'); break;
     case 'hospital': o = M.makeHospital(); o.rotation.y = faceRoad(x, z); break;
     case 'rescue': o = M.makeRescueStation(); o.rotation.y = faceRoad(x, z); break;
     default:
@@ -167,8 +183,10 @@ function buildMesh(t, x, z) {
         o = new THREE.Group();
         const sd = t.seed || 7;
         const r = sd % 3;
+        const sandy = S.zoneAt(state, x, z) === 's';
         for (let i = 0; i <= r; i++) {
-          const tr = M.makeTree(undefined, 0.9 + ((sd * (i + 3)) % 40) / 100);
+          const sc = 0.9 + ((sd * (i + 3)) % 40) / 100;
+          const tr = sandy ? ((sd + i) % 3 ? M.makePalm(sc) : M.makeCactus(sc)) : M.makeTree(S.zoneAt(state, x, z) === 'r' && i % 2 === 0 ? 'pine' : undefined, sc);
           tr.position.set(((sd * (i + 1) * 13) % 60) / 100 - 0.3, 0, ((sd * (i + 2) * 7) % 60) / 100 - 0.3);
           o.add(tr);
         }
@@ -203,11 +221,15 @@ function refreshTile(x, z, animate = false) {
 function refreshAround(x, z) {
   for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
     const t = S.inside(x + dx, z + dz) && S.get(state, x + dx, z + dz);
-    if (t && ['road', 'house', 'shop', 'school', 'hospital', 'rescue'].includes(t.t)) refreshTile(x + dx, z + dz);
+    if (t && ['road', 'house', 'shop', 'school', 'hospital', 'rescue', 'mosque'].includes(t.t)) refreshTile(x + dx, z + dz);
   }
 }
 
 function rebuildAll() {
+  const gm = ground.material[2];
+  if (gm.map) gm.map.dispose();
+  gm.map = grassTexture(state);
+  gm.needsUpdate = true;
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) refreshTile(x, z);
   for (let i = 0; i < N * N; i++) if (bubbles[i]) { world.remove(bubbles[i]); bubbles[i] = null; }
   cars.forEach((c) => world.remove(c.mesh));
@@ -249,13 +271,14 @@ function heightOf(t) {
   if (t.t === 'shop') return 1.1;
   if (t.t === 'hospital') return 1.5;
   if (t.t === 'rescue') return 1.3;
+  if (t.t === 'mosque') return 1.25;
   return 1;
 }
 
 function updateBubbles() {
   for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
     const t = S.get(state, x, z);
-    if (!['house', 'shop', 'school', 'hospital', 'rescue'].includes(t.t)) { if (bubbles[S.idx(x, z)]) setBubble(x, z, null); continue; }
+    if (!['house', 'shop', 'school', 'hospital', 'rescue', 'mosque'].includes(t.t)) { if (bubbles[S.idx(x, z)]) setBubble(x, z, null); continue; }
     let e = null;
     if (t.wish) e = '🎁';
     else if (t.problems && t.problems.length) e = S.PROBLEMS[t.problems[0]].emoji;
@@ -681,6 +704,35 @@ function selectTool(key) {
 }
 
 let lastMoney = -1;
+let lastGoalKey = '';
+let lastSaid = '', lastSaidAt = 0;
+// say a short tip when the town's main need changes (not too often)
+function sayTip(key) {
+  if (!readAloud || !key || !TIPS[key] || drive.active) return;
+  const now = performance.now();
+  if (key === lastSaid && now - lastSaidAt < 60000) return;
+  if (now - lastSaidAt < 12000) return;
+  if (window.speechSynthesis && speechSynthesis.speaking) return;
+  lastSaid = key; lastSaidAt = now;
+  speak(tr(TIPS[key]));
+}
+const TIPS = {
+  fire: 'A fire! Tap it to spray water, or build a rescue station.',
+  sick: 'Someone is sick. Build a hospital.',
+  snow: 'Snow on the road! Tap it to clear it.',
+  road: 'This home needs a road.',
+  power: 'People need electricity. Build a wind turbine.',
+  water: 'People need water. Build a water tower.',
+  traffic: 'Too many cars! Build more roads.',
+  school: 'Children need a school.',
+  health: 'People need a hospital nearby.',
+  shop: 'People want a shop nearby.',
+  people: 'The shop needs more people. Build homes near it.',
+  kitten: 'Find the hidden kittens. Look for the paw prints!',
+  gifts: 'Tap the homes with a gift.',
+  eid: 'Tap homes to hang lanterns.',
+  green: 'Plant trees with the tree button.',
+};
 function updateUI() {
   const money = Math.floor(state.money);
   $('money').textContent = state.creative ? '∞' : money;
@@ -708,8 +760,13 @@ function updateUI() {
     b.classList.toggle('poor', !locked && cost(k) > state.money);
   }
 
-  // goal card
+  // goal card (read aloud when it changes, for kids who can't read yet)
   const g = S.goalList(state)[state.goal];
+  const goalKey = (state.scenario || 'town') + state.goal;
+  if (goalKey !== lastGoalKey && started() && !drive.active) {
+    lastGoalKey = goalKey;
+    if (readAloud) setTimeout(() => speak(g ? tr(g.text) : tr(state.scenario ? 'Adventure complete!' : 'You did it all! Keep building!')), 900);
+  }
   if (g) {
     $('goalIco').textContent = g.ico;
     $('goalText').textContent = tr(g.text);
@@ -731,12 +788,14 @@ function updateUI() {
     $('hintIco').textContent = quest[0];
     $('hintFix').textContent = S.TOOLS[quest[1]].emoji;
     toolBtns[quest[1]].classList.add('pulse');
+    if (started()) sayTip(state.scenario);
   } else if (p) {
     $('hint').classList.remove('hidden');
     $('hintIco').textContent = p.emoji;
     const tapFix = (state.topProblem === 'fire' || state.topProblem === 'snow') && !state.grid.some((t) => t.t === 'rescue');
     $('hintFix').textContent = tapFix ? '👆' : S.TOOLS[p.fix].emoji;
     toolBtns[tapFix ? 'look' : p.fix].classList.add('pulse');
+    if (started()) sayTip(state.topProblem);
   } else {
     $('hint').classList.add('hidden');
   }
@@ -831,13 +890,15 @@ function showWin() {
 // info card for the look tool
 function showInfo(x, z) {
   const t = S.get(state, x, z);
-  const names = { house: 'Home', shop: 'Shop', park: 'Park', power: 'Wind turbine', water: 'Water tower', hall: 'Town hall', road: 'Road', play: 'Playground', fun: 'Fun fair', school: 'School', hospital: 'Hospital', rescue: 'Rescue station' };
+  const names = { house: 'Home', shop: 'Shop', park: 'Park', power: 'Wind turbine', water: 'Water tower', hall: 'Town hall', road: 'Road', play: 'Playground', fun: 'Fun fair', school: 'School', hospital: 'Hospital', rescue: 'Rescue station', mosque: 'Mosque', mountain: 'Mountain' };
   const kind = t.t === 'empty' && t.tree ? 'tree' : t.t;
   if (kind === 'tree') names.tree = 'Tree';
   if (!names[kind]) { $('info').classList.add('hidden'); return; }
   infoAt = [x, z];
   $('infoTitle').textContent = tr(names[kind]) + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
-  $('infoFact').textContent = '💡 ' + tr(FACTS[kind]);
+  const fact = kind === 'tree' && S.zoneAt(state, x, z) === 's' ? FACTS.desert : FACTS[kind];
+  $('infoFact').textContent = '💡 ' + tr(fact);
+  if (readAloud) speak(tr(names[kind]) + '. ' + tr(fact));
   $('infoActions').classList.toggle('hidden', t.t !== 'house');
   $('infoDeco').classList.toggle('on', !!t.deco);
   const rows = [];
@@ -864,7 +925,7 @@ function showInfo(x, z) {
     $('infoFace').textContent = t.t === 'school' ? '🏫' : '🏥';
     rows.push(need('🛣️', !pr.includes('road')), need('💡', !pr.includes('power')), need('🚰', !pr.includes('water')));
   } else {
-    $('infoFace').textContent = { tree: '🌲', park: '🌳', power: '⚡', water: '💧', hall: '🏛️', road: '🛣️', play: '🛝', fun: '🎡', rescue: '🚒' }[t.t];
+    $('infoFace').textContent = { tree: '🌲', mountain: '⛰️', mosque: '🕌', park: '⛲', power: '⚡', water: '💧', hall: '🏛️', road: '🛣️', play: '🛝', fun: '🎡', rescue: '🚒' }[t.t];
     if (t.t === 'rescue') rows.push(`<div class="need">🔥 ❄️ 🚒</div>`);
     if (t.t === 'play') rows.push(`<div class="need">😊 +</div>`);
     if (t.t === 'fun') rows.push(`<div class="need">😊 ++</div>`);
@@ -893,6 +954,9 @@ const FACTS = {
   school: 'At school children learn to read, count and share.',
   hospital: 'Doctors and nurses help sick people feel better.',
   rescue: 'Firefighters put out fires and help people who are in danger.',
+  mosque: 'The mosque is a place to pray and to meet neighbours and friends.',
+  mountain: 'Mountains are very tall. At the top it is cold, so there is snow.',
+  desert: 'Deserts get very little rain. Camels can walk for days without drinking.',
 };
 // paint a home a new colour, or hang lanterns on it
 $('infoPaint').onclick = () => {
@@ -1149,7 +1213,12 @@ $('btnSpeed').onclick = () => {
 $('btnNew').onclick = () => { $('confirm').classList.remove('hidden'); sfx('click'); };
 $('confirmNo').onclick = () => { $('confirm').classList.add('hidden'); sfx('click'); };
 $('confirmYes').onclick = () => {
-  state = state.scenario ? S.makeScenario(state.scenario) : state.creative ? newCreative() : S.newState();
+  if (state.scenario) state = S.makeScenario(state.scenario);
+  else {
+    const { id, name, creative, region } = state;
+    state = S.newState(region || 'green');
+    Object.assign(state, { id, name, creative });
+  }
   undoStack.length = 0;
   rebuildAll();
   afterChange();
@@ -1159,12 +1228,7 @@ $('confirmYes').onclick = () => {
 };
 
 const DONE_KEY = 'happy-town-adventures';
-const started = () => $('start').classList.contains('hidden');
-function newCreative() {
-  const s = S.newState();
-  s.creative = true;
-  return s;
-}
+const started = () => ['start', 'towns', 'newTown'].every((id) => $(id).classList.contains('hidden'));
 // leave drive mode quietly when the game changes under it
 function resetDrive() {
   if (!drive.active) return;
@@ -1179,16 +1243,15 @@ function startGame(mode) {
   resetDrive();
   sfx('star');
   save();
-  state = mode === 'free' ? load(SAVE_KEY) || S.newState()
-    : mode === 'creative' ? load(CREATIVE_KEY) || newCreative()
-      : S.makeScenario(mode);
+  if (typeof mode === 'object') state = mode; // a town picked or made on the towns screen
+  else state = S.makeScenario(mode);
+  lastGoalKey = '';
   undoStack.length = 0;
   $('btnUndo').classList.add('off');
   rebuildAll();
   afterChange();
   syncFires(); syncRoadSnow();
-  $('start').classList.add('hidden');
-  $('win').classList.add('hidden');
+  for (const id of ['start', 'win', 'towns', 'newTown']) $(id).classList.add('hidden');
   for (const id of ['topbar', 'goal', 'cam', 'toolbar']) $(id).classList.remove('hidden');
   tool = 'look';
   selectTool(state.scenario ? 'look' : S.GOALS[state.goal] ? 'road' : 'look');
@@ -1209,8 +1272,111 @@ function markDone() {
   try { done = JSON.parse(localStorage.getItem(DONE_KEY) || '{}'); } catch (e) { /* ignore */ }
   document.querySelectorAll('.adv').forEach((b) => b.classList.toggle('won', !!done[b.dataset.mode]));
 }
-$('btnPlay').onclick = () => startGame('free');
-$('btnCreative').onclick = () => startGame('creative');
+// ---------- my towns: several towns, each saved on its own ----------
+function listTowns() {
+  let towns = null;
+  try { towns = JSON.parse(localStorage.getItem(TOWNS_KEY)); } catch (e) { /* ignore */ }
+  if (Array.isArray(towns)) return towns.sort((a, b) => (b.at || 0) - (a.at || 0));
+  // first run of this version: bring the town (and creative town) from older versions
+  towns = [];
+  for (const [key, id] of [[SAVE_KEY, 't1'], [CREATIVE_KEY, 't2']]) {
+    const old = load(key);
+    if (!old) continue;
+    old.id = id;
+    try { localStorage.setItem(townKey(id), JSON.stringify(old)); } catch (e) { /* ignore */ }
+    towns.push(townInfo(old));
+  }
+  try { localStorage.setItem(TOWNS_KEY, JSON.stringify(towns)); } catch (e) { /* ignore */ }
+  return towns;
+}
+function townInfo(s) {
+  return { id: s.id, name: s.name || '', region: s.region || 'green', creative: !!s.creative, pop: s.pop || 0, at: Date.now() };
+}
+function rememberTown() {
+  const towns = listTowns().filter((t) => t.id !== state.id);
+  towns.unshift(townInfo(state));
+  try { localStorage.setItem(TOWNS_KEY, JSON.stringify(towns)); } catch (e) { /* ignore */ }
+}
+function forgetTown(id) {
+  const towns = listTowns().filter((t) => t.id !== id);
+  try { localStorage.setItem(TOWNS_KEY, JSON.stringify(towns)); localStorage.removeItem(townKey(id)); } catch (e) { /* ignore */ }
+}
+function showTowns() {
+  initAudio();
+  const towns = listTowns();
+  if (!towns.length) { showNewTown(); return; }
+  const box = $('townList');
+  box.textContent = '';
+  for (const t of towns) {
+    const wrap = document.createElement('div');
+    wrap.className = 'town-card';
+    const b = document.createElement('button');
+    b.className = 'town-open';
+    const lv = S.LEVELS[S.levelOf(t.pop)];
+    const e = document.createElement('span'); e.className = 'e'; e.textContent = (S.REGIONS[t.region] || S.REGIONS.green).ico + lv.ico + (t.creative ? '🎨' : '');
+    const n = document.createElement('b'); n.textContent = t.name || tr(lv.name);
+    const p = document.createElement('small'); p.textContent = '👨‍👩‍👧 ' + t.pop;
+    b.append(e, n, p);
+    b.onclick = () => {
+      const s = load(townKey(t.id));
+      if (!s) { forgetTown(t.id); showTowns(); return; }
+      s.id = t.id;
+      startGame(s);
+    };
+    const del = document.createElement('button');
+    del.className = 'town-del'; del.textContent = '🗑️'; del.title = 'Delete';
+    del.onclick = () => {
+      if (!del.classList.contains('sure')) { del.classList.add('sure'); del.textContent = '❓🗑️'; sfx('error'); return; }
+      forgetTown(t.id); sfx('bulldoze'); showTowns();
+    };
+    wrap.append(b, del);
+    box.appendChild(wrap);
+  }
+  $('start').classList.add('hidden');
+  $('newTown').classList.add('hidden');
+  $('towns').classList.remove('hidden');
+  sfx('click');
+  if (readAloud) speak(tr('My towns'));
+}
+let newCreative = false;
+function showNewTown() {
+  initAudio();
+  for (const id of ['start', 'towns']) $(id).classList.add('hidden');
+  $('newTown').classList.remove('hidden');
+  newCreative = false;
+  $('newCreative').classList.remove('on');
+  sfx('click');
+  if (readAloud) speak(tr('Where do you want to build your town?'));
+}
+document.querySelectorAll('.region').forEach((b) => {
+  b.onclick = () => {
+    const r = b.dataset.region;
+    const s = S.newState(r);
+    s.id = 't' + Date.now().toString(36);
+    s.creative = newCreative;
+    if (readAloud) speak(tr(S.REGIONS[r].name));
+    startGame(s);
+    save();
+  };
+});
+$('newCreative').onclick = () => {
+  newCreative = !newCreative;
+  $('newCreative').classList.toggle('on', newCreative);
+  sfx(newCreative ? 'star' : 'click');
+  if (newCreative && readAloud) speak(tr('Unlimited coins'));
+};
+$('btnPlay').onclick = showTowns;
+$('btnNewTown').onclick = showNewTown;
+$('townsBack').onclick = () => { $('towns').classList.add('hidden'); $('start').classList.remove('hidden'); sfx('click'); };
+$('newBack').onclick = () => { $('newTown').classList.add('hidden'); $('start').classList.remove('hidden'); sfx('click'); };
+$('btnRead').onclick = () => {
+  readAloud = !readAloud;
+  try { localStorage.setItem(READ_KEY, readAloud ? '1' : '0'); } catch (e) { /* ignore */ }
+  $('btnRead').classList.toggle('off', !readAloud);
+  if (readAloud) speak($('goalText').textContent); else window.speechSynthesis?.cancel();
+  sfx('click');
+};
+$('btnRead').classList.toggle('off', !readAloud);
 document.querySelectorAll('.adv').forEach((b) => { b.onclick = () => startGame(b.dataset.mode); });
 $('btnHome').onclick = goMenu;
 $('winMenu').onclick = goMenu;
@@ -1277,16 +1443,44 @@ $('btnPhoto').onclick = () => {
 $('photoClose').onclick = () => { $('photo').classList.add('hidden'); sfx('click'); };
 
 // ---------- read the goal out loud ----------
+// Pick the clearest voice the device has: natural / online voices first, robotic ones last.
+let voices = [];
+function loadVoices() { try { voices = window.speechSynthesis?.getVoices() || []; } catch (e) { voices = []; } }
+loadVoices();
+window.speechSynthesis?.addEventListener?.('voiceschanged', loadVoices);
+function bestVoice(ar) {
+  if (!voices.length) loadVoices();
+  let best = null, bestScore = -1e9;
+  for (const v of voices) {
+    const lang = (v.lang || '').toLowerCase().replace('_', '-');
+    if (!lang.startsWith(ar ? 'ar' : 'en')) continue;
+    const name = v.name || '';
+    let sc = 0;
+    if (/natural|neural|online|premium|enhanced|wavenet/i.test(name)) sc += 50;
+    if (/google|microsoft|siri|apple/i.test(name)) sc += 15;
+    if (/espeak|compact|robot/i.test(name)) sc -= 60;
+    if (ar) { if (lang === 'ar-sa') sc += 8; else if (lang === 'ar-eg' || lang === 'ar-ae') sc += 5; }
+    else if (lang === 'en-us' || lang === 'en-gb') sc += 5;
+    if (v.localService === false) sc += 5;
+    if (sc > bestScore) { bestScore = sc; best = v; }
+  }
+  return best;
+}
 function speak(text) {
   const synth = window.speechSynthesis;
   if (!synth || !text) return;
-  synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
+  // say words only: no emoji, arrows or symbols
+  const clean = text.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}👉👈·•✓✔️❌✅]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return;
   const ar = getLang() === 'ar';
-  u.lang = ar ? 'ar-SA' : 'en-US';
-  const v = synth.getVoices().find((x) => x.lang && x.lang.toLowerCase().startsWith(ar ? 'ar' : 'en'));
+  const v = bestVoice(ar);
+  if (ar && !v) return; // without an Arabic voice the device would read Arabic letters badly, so stay quiet
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = v ? v.lang : ar ? 'ar-SA' : 'en-US';
   if (v) u.voice = v;
-  u.rate = 0.9; u.pitch = 1.15;
+  u.rate = ar ? 0.85 : 0.92;
+  u.pitch = ar ? 1 : 1.1; // a raised pitch makes Arabic voices sound strange
   synth.speak(u);
 }
 $('goal').onclick = () => { speak($('goalText').textContent); bump('goal'); };
@@ -1311,16 +1505,21 @@ $('btnUndo').onclick = undo;
 
 // ---------- save / load ----------
 function save() {
-  if (state.scenario) return; // adventures start fresh each time
+  if (state.scenario || !state.id || !started()) return; // adventures start fresh each time
   try {
     const grid = state.grid.map((t) => ({ t: t.t, lvl: t.lvl, seed: t.seed, tree: t.tree, happy: t.happy && Math.round(t.happy), grow: t.grow, paint: t.paint, deco: t.deco }));
-    localStorage.setItem(state.creative ? CREATIVE_KEY : SAVE_KEY, JSON.stringify({ ...state, grid, v: 1 }));
+    localStorage.setItem(townKey(state.id), JSON.stringify({ ...state, grid, v: 1 }));
+    rememberTown();
   } catch (e) { /* storage might be full or blocked; the game still works */ }
 }
 function load(key) {
   try {
     const s = JSON.parse(localStorage.getItem(key));
-    if (s && s.v === 1 && s.grid && s.grid.length === N * N) return s;
+    if (s && s.v === 1 && s.grid && s.grid.length === N * N) {
+      // version 4 added the mosque goal after the school goal: move older progress past it
+      if (s.gv !== 2) { if (!s.scenario && s.goal > 7) s.goal++; s.gv = 2; }
+      return s;
+    }
   } catch (e) { /* ignore broken save */ }
   return null;
 }
@@ -1345,9 +1544,9 @@ function frame(ts = 0) {
   const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0.016;
   lastTs = ts;
   elapsed += dt;
-  const started = $('start').classList.contains('hidden');
+  const playing = started();
 
-  if (started && !paused) {
+  if (playing && !paused) {
     acc += dt * 1000 * speed;
     while (acc >= TICK_MS) {
       acc -= TICK_MS;
@@ -1365,6 +1564,7 @@ function frame(ts = 0) {
         else if (e.type === 'level') {
           const L = S.LEVELS[e.level];
           toast(L.ico + ' ' + tr(L.name) + ' 🎉', 2600);
+          if (readAloud) speak(tr(L.name));
           life.celebrate();
           confetti();
           sfx('star');
@@ -1465,7 +1665,7 @@ function frame(ts = 0) {
     requestAnimationFrame(frame);
     return;
   }
-  if (!started) { // slow turn behind the start screen
+  if (!playing) { // slow turn behind the start screen
     const off = camera.position.clone().sub(controls.target);
     off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.08);
     camera.position.copy(controls.target).add(off);

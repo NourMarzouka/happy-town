@@ -662,3 +662,111 @@ export function makeBalloon() {
   g.add(box(0.005, 0.25, 0.005, mat('#ffffff'), 0, 0.1, 0, false));
   return g;
 }
+
+// ---------- regions: mountains and desert ----------
+export function makeMosque() {
+  const g = new THREE.Group();
+  g.add(box(0.98, 0.03, 0.98, mat('#e9dcc0'), 0, 0.015, 0, false)); // courtyard
+  const wall = mat('#fbf6ec');
+  const trim = mat('#2a9d8f');
+  const gold = mat('#f2c14e', { metalness: 0.4, roughness: 0.35 });
+  g.add(box(0.62, 0.36, 0.5, wall, -0.08, 0.21, -0.12));
+  g.add(box(0.64, 0.035, 0.52, trim, -0.08, 0.4, -0.12, false));
+  // big dome on a drum
+  g.add(cyl(0.18, 0.08, wall, -0.08, 0.45, -0.12));
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.19, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#2a9d8f', { flatShading: false, roughness: 0.4 }));
+  dome.position.set(-0.08, 0.49, -0.12); dome.castShadow = true; g.add(dome);
+  g.add(cyl(0.008, 0.08, gold, -0.08, 0.72, -0.12, 6));
+  // little crescent on top
+  const moon = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.01, 6, 12, Math.PI * 1.3), new THREE.MeshStandardMaterial({ color: '#f2c14e', emissive: '#f2c14e', emissiveIntensity: 0.4 }));
+  moon.position.set(-0.08, 0.79, -0.12); moon.rotation.z = 0.9; g.add(moon);
+  // arched door and windows
+  g.add(box(0.12, 0.2, 0.02, mat('#8d5a3b'), -0.08, 0.13, 0.135, false));
+  g.add(mesh(geo.sphere, mat('#8d5a3b'), 0.06, 0.06, 0.01, -0.08, 0.23, 0.135, false));
+  for (const x of [-0.28, 0.12]) {
+    g.add(box(0.07, 0.12, 0.02, nightMats.window, x, 0.22, 0.135, false));
+    g.add(mesh(geo.sphere, nightMats.window, 0.035, 0.035, 0.01, x, 0.28, 0.135, false));
+  }
+  // minaret
+  const mx = 0.33, mz = 0.22;
+  g.add(cyl(0.07, 0.06, wall, mx, 0.06, mz));
+  g.add(cyl(0.05, 0.85, wall, mx, 0.45, mz));
+  g.add(cyl(0.075, 0.03, trim, mx, 0.62, mz));
+  g.add(cyl(0.065, 0.025, trim, mx, 0.8, mz));
+  g.add(box(0.03, 0.05, 0.01, nightMats.window, mx, 0.72, mz + 0.05, false));
+  g.add(mesh(geo.cone8, mat('#2a9d8f'), 0.06, 0.14, 0.06, mx, 0.94, mz));
+  g.add(cyl(0.006, 0.05, gold, mx, 1.03, mz, 6));
+  // a small garden
+  g.add(mesh(geo.sphere, mat('#52b788'), 0.07, 0.07, 0.07, -0.36, 0.08, 0.3));
+  g.add(mesh(geo.sphere, mat('#74c69d'), 0.06, 0.06, 0.06, 0.05, 0.07, 0.36));
+  return g;
+}
+
+const ROCK = ['#8d8a86', '#a39e93', '#7d7a74', '#9a8f80'];
+const SANDSTONE = ['#d08c5b', '#c97b4a', '#dba06e', '#b8744a'];
+export function makeMountain(seed, sandy = false) {
+  const g = new THREE.Group();
+  const n = 1 + (seed % 3);
+  for (let i = 0; i < n; i++) {
+    const h = 0.7 + ((seed * (i + 3)) % 90) / 100;
+    const r = 0.32 + ((seed * (i + 7)) % 15) / 100;
+    const x = n === 1 ? 0 : ((seed * (i + 1) * 13) % 40) / 100 - 0.2;
+    const z = n === 1 ? 0 : ((seed * (i + 2) * 7) % 40) / 100 - 0.2;
+    const rock = mesh(geo.cone8, mat((sandy ? SANDSTONE : ROCK)[(seed + i) % 4]), r, sandy ? h * 0.7 : h, r, x, (sandy ? h * 0.7 : h) / 2, z);
+    rock.rotation.y = seed + i;
+    g.add(rock);
+    if (sandy) continue;
+    // snowy top
+    const cap = mesh(geo.cone8, mat('#ffffff', { roughness: 1 }), r * 0.36, h * 0.36, r * 0.36, x, h * 0.82, z, false);
+    cap.rotation.y = seed + i;
+    g.add(cap);
+  }
+  // a few stones and a little pine at the foot
+  g.add(mesh(geo.sphere0, mat('#9e9e9e'), 0.07, 0.05, 0.07, 0.35, 0.03, 0.3));
+  if (seed % 2 && !sandy) { const t = makeTree('pine', 0.8); t.position.set(-0.36, 0, 0.32); g.add(t); }
+  return g;
+}
+
+export function makePalm(scale = 1) {
+  const g = new THREE.Group();
+  const trunk = mat('#a47148');
+  for (let i = 0; i < 4; i++) g.add(cyl(0.035 * scale, 0.12 * scale, trunk, i * 0.012 * scale, (0.06 + i * 0.11) * scale, 0, 6));
+  const leaf = mat(pick(['#2d6a4f', '#40916c', '#52b788']));
+  for (let i = 0; i < 6; i++) {
+    const l = box(0.28 * scale, 0.015, 0.06 * scale, leaf, 0, 0, 0, false);
+    const p = new THREE.Group();
+    p.position.set(0.04 * scale, 0.47 * scale, 0);
+    p.rotation.y = (i / 6) * Math.PI * 2;
+    l.position.x = 0.13 * scale; l.rotation.z = -0.35;
+    p.add(l); g.add(p);
+  }
+  g.add(mesh(geo.sphere, mat('#8d5a3b'), 0.03 * scale, 0.03 * scale, 0.03 * scale, 0.05 * scale, 0.44 * scale, 0.02, false));
+  g.rotation.y = Math.random() * 6.28;
+  return g;
+}
+
+export function makeCactus(scale = 1) {
+  const g = new THREE.Group();
+  const c = mat('#5a9e4b');
+  g.add(cyl(0.045 * scale, 0.32 * scale, c, 0, 0.16 * scale, 0));
+  g.add(cyl(0.028 * scale, 0.1 * scale, c, 0.07 * scale, 0.16 * scale, 0).rotateZ(Math.PI / 2));
+  g.add(cyl(0.025 * scale, 0.12 * scale, c, 0.11 * scale, 0.22 * scale, 0));
+  if (Math.random() < 0.5) g.add(mesh(geo.sphere, mat('#ff99c8'), 0.025, 0.025, 0.025, 0, 0.33 * scale, 0, false));
+  g.rotation.y = Math.random() * 6.28;
+  return g;
+}
+
+export function makeCamel() {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  const c = mat('#d4a373');
+  body.add(box(0.26, 0.1, 0.1, c, 0, 0.2, 0));
+  body.add(mesh(geo.sphere, c, 0.07, 0.07, 0.05, 0, 0.27, 0));
+  body.add(box(0.04, 0.16, 0.04, c, 0.15, 0.3, 0));
+  body.add(box(0.09, 0.05, 0.05, c, 0.18, 0.38, 0));
+  for (const [x, z] of [[-0.09, 0.03], [0.09, 0.03], [-0.09, -0.03], [0.09, -0.03]]) body.add(box(0.025, 0.16, 0.025, c, x, 0.08, z, false));
+  body.add(box(0.12, 0.02, 0.105, mat('#e63946'), 0, 0.255, 0, false)); // colourful blanket
+  g.add(body);
+  g.userData.body = body;
+  return g;
+}

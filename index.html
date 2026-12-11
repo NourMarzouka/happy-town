@@ -44,6 +44,7 @@
     <button class="round small" id="btnSpeed" title="Speed">▶️</button>
     <button class="round small" id="btnMusic" title="Music">🎵</button>
     <button class="round small" id="btnSound" title="Sound">🔊</button>
+    <button class="round small" id="btnRead" title="Read aloud">🗣️</button>
     <button class="round small" id="btnNew" title="Start again">🔄</button>
     <button class="round small" id="btnHome" title="Menu">🏠</button>
     <div class="gap"></div>
@@ -100,7 +101,7 @@
       <div class="logo">🏡🌳🚗</div>
       <h1 data-i18n="Happy Town">Happy Town</h1>
       <p data-i18n="Build a town and make everyone smile!">Build a town and make everyone smile!</p>
-      <div class="row play-row"><button id="btnPlay" class="play">▶️</button><button id="btnCreative" class="play creative" title="Creative"><span>🎨</span><small data-i18n="Creative">Creative</small></button></div>
+      <button id="btnPlay" class="play">▶️</button>
       <div class="adv-title" data-i18n="Adventures">Adventures</div>
       <div class="advs">
         <button class="adv" data-mode="snow"><span class="e">❄️</span><span data-i18n="Snow storm">Snow storm</span></button>
@@ -122,6 +123,35 @@
           <a href="https://github.com/NourMarzouka/happy-town" target="_blank" rel="noopener">GitHub ↗</a>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- My towns -->
+  <div id="towns" class="hidden">
+    <div class="start-card">
+      <div class="logo">🏘️</div>
+      <h1 class="small-h" data-i18n="My towns">My towns</h1>
+      <div class="town-list" id="townList"></div>
+      <div class="row">
+        <button class="play small blue" id="townsBack">⬅️</button>
+        <button class="play small" id="btnNewTown">➕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New town: pick the land -->
+  <div id="newTown" class="hidden">
+    <div class="start-card">
+      <div class="logo">🗺️</div>
+      <p data-i18n="Where do you want to build your town?">Where do you want to build your town?</p>
+      <div class="regions">
+        <button class="region" data-region="green"><span class="e">🌳</span><span data-i18n="Green land">Green land</span></button>
+        <button class="region" data-region="mountain"><span class="e">⛰️</span><span data-i18n="Mountains">Mountains</span></button>
+        <button class="region" data-region="desert"><span class="e">🏜️</span><span data-i18n="Desert">Desert</span></button>
+        <button class="region" data-region="mixed"><span class="e">🗺️</span><span data-i18n="A bit of everything">A bit of everything</span></button>
+      </div>
+      <button class="creative-toggle" id="newCreative"><span>🎨 ♾️🪙</span> <span data-i18n="Unlimited coins">Unlimited coins</span></button>
+      <div class="row"><button class="play small blue" id="newBack">⬅️</button></div>
     </div>
   </div>
 

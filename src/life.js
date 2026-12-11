@@ -97,6 +97,48 @@ export function createLife({ scene, world, getState, tilePos, emoji, sfx }) {
     for (const [i, pet] of pets) if (!seen.has(i)) { world.remove(pet.mesh); pets.delete(i); }
   }
 
+  // ---------- camels in the desert ----------
+  const camels = [];
+  const walkable = (x, z) => {
+    const s = getState();
+    if (!S.inside(x, z) || S.zoneAt(s, x, z) !== 's') return false;
+    const t = S.get(s, x, z).t;
+    return t === 'empty' || t === 'road' || t === 'park';
+  };
+  function syncCamels() {
+    const s = getState();
+    const sand = [];
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) if (walkable(x, z)) sand.push([x, z]);
+    const want = sand.length > 120 ? 4 : sand.length > 20 ? 2 : 0;
+    while (camels.length < want) {
+      const [x, z] = sand[Math.floor(Math.random() * sand.length)];
+      const m = M.makeCamel();
+      world.add(m);
+      camels.push({ mesh: m, x, z, nx: x, nz: z, p: 1, hop: 0, kind: 'camel' });
+    }
+    while (camels.length > want) world.remove(camels.pop().mesh);
+  }
+  function moveCamels(dt, el) {
+    for (const c of camels) {
+      if (!walkable(c.x, c.z)) { // the ground changed under it: find new sand
+        c.p = 1;
+      }
+      c.p += dt * 0.25;
+      if (c.p >= 1) {
+        c.x = c.nx; c.z = c.nz; c.p = 0;
+        const opts = DIRS.map(([dx, dz]) => [c.x + dx, c.z + dz]).filter(([x, z]) => walkable(x, z));
+        if (opts.length && Math.random() < 0.85) [c.nx, c.nz] = opts[Math.floor(Math.random() * opts.length)];
+        else { c.nx = c.x; c.nz = c.z; }
+      }
+      const a = tilePos(c.x, c.z), b = tilePos(c.nx, c.nz);
+      c.mesh.position.lerpVectors(a, b, c.p).add(new THREE.Vector3(0.18, 0, -0.12));
+      c.hop = Math.max(0, c.hop - dt * 1.5);
+      c.mesh.position.y = Math.sin(c.hop * Math.PI) * 0.25;
+      if (c.nx !== c.x || c.nz !== c.z) c.mesh.rotation.y = Math.atan2(-(c.nz - c.z), c.nx - c.x);
+      c.mesh.userData.body.rotation.z = Math.sin(el * 4 + c.x) * 0.03;
+    }
+  }
+
   // ---------- ducks, birds and butterflies ----------
   for (let i = 0; i < 5; i++) {
     const d = M.makePet('duck');
@@ -339,6 +381,7 @@ export function createLife({ scene, world, getState, tilePos, emoji, sfx }) {
     people.forEach((p) => test(p.mesh, 'person', p));
     for (const pet of pets.values()) test(pet.mesh, 'pet', pet);
     ducks.forEach((d) => test(d.mesh, 'duck', d, 0.35));
+    camels.forEach((c) => test(c.mesh, 'pet', c, 0.4));
     if (!best) return false;
     const pos = best.obj.getWorldPosition(new THREE.Vector3());
     if (best.kind === 'person') {
@@ -352,7 +395,7 @@ export function createLife({ scene, world, getState, tilePos, emoji, sfx }) {
       best.ref.hop = 1;
       emojiAt(pos, '💕');
       sparkle(pos, 12, '#ff99c8', 0.2, 0.6);
-      sfx(best.ref.kind === 'dog' ? 'woof' : best.ref.kind === 'cat' ? 'meow' : 'quack');
+      sfx(best.ref.kind === 'dog' ? 'woof' : best.ref.kind === 'cat' ? 'meow' : best.ref.kind === 'camel' ? 'grumpy' : 'quack');
     }
     return true;
   }
@@ -363,7 +406,8 @@ export function createLife({ scene, world, getState, tilePos, emoji, sfx }) {
   function update(dt, el, speed, target) {
     elapsed = el;
     syncT -= dt;
-    if (syncT <= 0) { syncT = 1; syncPets(); syncFlies(); }
+    if (syncT <= 0) { syncT = 1; syncPets(); syncFlies(); syncCamels(); }
+    moveCamels(dt, el);
     syncPeople(dt, speed);
     syncTreasure(dt);
     for (const pet of pets.values()) {
@@ -440,6 +484,7 @@ export function createLife({ scene, world, getState, tilePos, emoji, sfx }) {
     for (const pet of pets.values()) world.remove(pet.mesh);
     pets.clear();
     while (flies.length) world.remove(flies.pop());
+    while (camels.length) world.remove(camels.pop().mesh);
     for (const m of kittenMeshes.values()) world.remove(m);
     kittenMeshes.clear();
     if (chest) world.remove(chest);
