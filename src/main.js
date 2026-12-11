@@ -4,6 +4,7 @@ import * as M from './models.js';
 import * as S from './sim.js';
 import { initAudio, sfx, setSfx, setMusic } from './audio.js';
 import { t as tr, applyLang, toggleLang } from './i18n.js';
+import './parents.js';
 
 const { N } = S;
 const SAVE_KEY = 'happy-town-save-v1';

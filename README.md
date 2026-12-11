@@ -6,6 +6,11 @@ Build roads and homes, then keep everyone happy with power ⚡, water 💧, shop
 Bubbles above homes show what people need, and the hint card points at the button that fixes it.
 There is no way to lose: a grumpy town just asks for help.
 
+**▶ Play:** https://nourmarzouka.github.io/happy-town/
+**⬇️ Play offline:** [HappyTown.html](https://github.com/NourMarzouka/happy-town/releases/latest/download/HappyTown.html)
+
+🤍 تصميم: نور الدين صلاح — صدقة جارية عن والديه، غفر الله لهما
+
 ## Places to build
 Roads, homes, shops, parks, playgrounds 🛝, wind turbines ⚡, water towers 💧, schools 🏫, rescue stations 🚒, hospitals 🏥 and a fun fair 🎡.
 Bigger buildings unlock as the town grows.
@@ -30,7 +35,7 @@ Four short missions from the start screen: ❄️ Snow storm, 🔥 Fire rescue, 
 English and Arabic (العربية), with right-to-left layout. Use the 🌐 button on the start screen. Arabic is picked automatically when the browser is set to Arabic.
 
 ## Play offline
-Run `npm run build:offline`, then open `dist/happy-town-offline.html` by double-clicking it. It is one file with everything inside, so it works with no internet, and you can copy it to a USB stick or send it to someone.
+Run `npm run build:offline`, then open `dist/HappyTown.html` by double-clicking it. It is one file with everything inside, so it works with no internet, and you can copy it to a USB stick or send it to someone.
 
 ## Development
 ```
@@ -39,3 +44,11 @@ npm run dev     # local play
 npm run build   # makes the dist/ folder (about 650 KB)
 ```
 Everything (3D models, sounds, music) is made in code with [three.js](https://threejs.org) and Web Audio, so there are no asset files.
+
+After changing the game, build the offline file again and replace the one in the `offline` release:
+`gh release upload offline dist/HappyTown.html --clobber`
+
+## تنبيه وإخلاء مسؤولية · Disclaimer
+تُقدَّم اللعبة كما هي، دون أي ضمان، والمصمّم غير مسؤول عن طريقة استخدامها ولا عن أي عواقب أو أضرار تنتج عن استخدامها. يُستحسن أن يلعب الأطفال تحت إشراف الأهل.
+
+The game is provided as is, without any warranty, and the designer is not responsible for how it is used or for any consequences or harm resulting from its use. Children should play under parental supervision.

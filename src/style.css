@@ -177,3 +177,26 @@ button { font-family: inherit; cursor: pointer; border: none; }
 [dir=rtl] body, [dir=rtl] button { font-family: "Noto Kufi Arabic", "Noto Sans Arabic", "Geeza Pro", "Segoe UI", Tahoma, sans-serif; }
 [dir=rtl] .start-card h1 { font-size: 42px; }
 [dir=rtl] #goal { padding: 8px 8px 8px 14px; }
+
+/* credit + dialogs for parents */
+#start .start-card { max-height: 96vh; overflow-y: auto; touch-action: pan-y; }
+.credit { margin-top: 14px; font-size: 13px; font-weight: 700; color: #6b7a8a; }
+.credit-links { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; margin-top: 4px; }
+.credit-links button, .credit-links a { background: none; padding: 6px 2px; font-size: 13px; font-weight: 800; color: #2b6ca8; text-decoration: underline; }
+.dlg {
+  margin: auto; border: 0; border-radius: 24px; padding: 18px; width: min(460px, 92vw); max-height: 92vh; overflow-y: auto;
+  background: #fff; color: #3b4a5a; font-size: 16px; line-height: 1.6; box-shadow: 0 12px 40px rgba(0,0,0,.3); touch-action: pan-y;
+}
+.dlg::backdrop { background: rgba(30,50,80,.5); }
+.dlg h3 { margin: 0 44px 10px; font-size: 20px; text-align: center; }
+.dlg p { margin: 0 0 10px; }
+.dlg a { color: #2b6ca8; }
+.dlg-x { position: absolute; top: 12px; inset-inline-end: 12px; width: 40px; height: 40px; border-radius: 50%; background: #eef3f8; font-size: 18px; color: #3b4a5a; }
+.dlg.share { width: min(340px, 92vw); text-align: center; }
+.dlg.share p { font-size: 14px; }
+.share-tabs { display: flex; gap: 6px; justify-content: center; margin-bottom: 10px; }
+.share-tabs button { white-space: nowrap; border-radius: 99px; padding: 8px 14px; font-size: 14px; font-weight: 800; background: #eef3f8; color: #3b4a5a; }
+.share-tabs button.on { background: #2b6ca8; color: #fff; }
+.qrImg { display: block; width: 210px; height: 210px; margin: 0 auto 10px; }
+.dlg .share-go { display: inline-block; border-radius: 99px; padding: 10px 22px; font-size: 17px; font-weight: 800; background: #1f7f50; color: #fff; text-decoration: none; }
+.share-url { direction: ltr; margin-top: 8px; font-size: 12px; color: #6b7a8a; word-break: break-all; }

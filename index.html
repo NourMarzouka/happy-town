@@ -7,6 +7,7 @@
   <title>Happy Town</title>
   <meta name="claude:search" content="Happy Town is a small 3D city builder game for young children that runs in the browser. Players place roads, homes, shops, parks, wind turbines and water towers on a toy-like island, and keep townspeople happy as cars drive around and day turns to night. It is a kids' town simulation in the style of a simple city-building sandbox, with icons instead of reading." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🏡</text></svg>" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
   <link rel="stylesheet" href="./src/style.css" />
 </head>
 <body>
@@ -77,6 +78,15 @@
         <button class="adv" data-mode="kids"><span class="e">🛝</span><span data-i18n="Kids' town">Kids' town</span></button>
       </div>
       <button id="btnLang" class="lang">🌐 العربية</button>
+      <div class="credit">
+        <div data-i18n="🤍 Designed by Nour Eldin Salah — a sadaqah jariyah for his parents, may God forgive them">🤍 Designed by Nour Eldin Salah — a sadaqah jariyah for his parents, may God forgive them</div>
+        <div class="credit-links">
+          <button type="button" id="shareBtn" data-i18n="📤 Share the game">📤 Share the game</button>
+          <a href="https://github.com/NourMarzouka/happy-town/releases/latest/download/HappyTown.html" data-i18n="⬇️ Play offline">⬇️ Play offline</a>
+          <button type="button" id="discBtn" data-i18n="⚠️ Disclaimer">⚠️ Disclaimer</button>
+          <a href="https://github.com/NourMarzouka/happy-town" target="_blank" rel="noopener">GitHub ↗</a>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -104,6 +114,26 @@
       </div>
     </div>
   </div>
+
+  <!-- For parents: disclaimer -->
+  <dialog class="dlg" id="discDlg" aria-labelledby="discTitle">
+    <button class="dlg-x" type="button" aria-label="إغلاق · Close">✕</button>
+    <h3 id="discTitle">⚠️ تنبيه وإخلاء مسؤولية · Disclaimer</h3>
+    <p dir="rtl">صُمّمت هذه اللعبة بعناية، لكنها قد تحتوي على أخطاء في الكتابة أو المحتوى. إن وجدتم خطأً فأخبرونا لنصلحه. تُقدَّم اللعبة كما هي، دون أي ضمان، والمصمّم غير مسؤول عن طريقة استخدامها ولا عن أي عواقب أو أضرار تنتج عن استخدامها. يُستحسن أن يلعب الأطفال تحت إشراف الأهل.</p>
+    <p dir="ltr">This game was made with care, but it may contain mistakes in spelling or content. If you find a mistake, please tell us so we can fix it. The game is provided as is, without any warranty, and the designer is not responsible for how it is used or for any consequences or harm resulting from its use. Children should play under parental supervision.</p>
+    <p><a href="https://github.com/NourMarzouka/happy-town/issues" target="_blank" rel="noopener">للإبلاغ عن خطأ · Report a mistake ↗</a></p>
+  </dialog>
+
+  <!-- For parents: share with a QR code -->
+  <dialog class="dlg share" id="shareDlg" aria-labelledby="shareTitle">
+    <button class="dlg-x" type="button" aria-label="إغلاق · Close">✕</button>
+    <h3 id="shareTitle" data-i18n="📤 Share the game">📤 Share the game</h3>
+    <div class="share-tabs"><button type="button" class="on">🔗 الرابط · Link</button><button type="button">⬇️ Offline</button></div>
+    <div class="share-pane"><p data-i18n="Scan with a phone camera">Scan with a phone camera</p><svg role="img" aria-label="QR" class="qrImg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33" shape-rendering="crispEdges"><path fill="#ffffff" d="M0 0h33v33H0z"/><path stroke="#1f2a44" d="M2 2.5h7m2 0h2m2 0h7m2 0h7M2 3.5h1m5 0h1m1 0h3m2 0h5m1 0h2m1 0h1m5 0h1M2 4.5h1m1 0h3m1 0h1m4 0h1m4 0h1m2 0h1m2 0h1m1 0h3m1 0h1M2 5.5h1m1 0h3m1 0h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h2m2 0h1m1 0h3m1 0h1M2 6.5h1m1 0h3m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m3 0h1m2 0h1m1 0h3m1 0h1M2 7.5h1m5 0h1m2 0h2m1 0h4m1 0h3m2 0h1m5 0h1M2 8.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M12 9.5h4m1 0h1m1 0h1m2 0h1M2 10.5h1m1 0h1m1 0h1m1 0h1m6 0h1m3 0h1m1 0h2m3 0h1m2 0h1M2 11.5h2m1 0h1m1 0h1m1 0h3m1 0h2m3 0h1m4 0h2m2 0h1m2 0h1M2 12.5h1m1 0h1m1 0h1m1 0h2m3 0h3m2 0h1m1 0h1m2 0h1m4 0h3M2 13.5h1m10 0h5m1 0h1m1 0h1m3 0h1m3 0h1M3 14.5h3m1 0h2m4 0h3m3 0h1m2 0h4m1 0h1m1 0h2M2 15.5h1m1 0h1m1 0h1m2 0h2m1 0h2m1 0h2m1 0h3m1 0h3m2 0h1m2 0h1M8 16.5h4m1 0h3m8 0h4m1 0h2M2 17.5h1m2 0h2m3 0h1m1 0h6m1 0h2m6 0h1m1 0h1M2 18.5h2m3 0h3m5 0h1m2 0h2m1 0h5m1 0h1m1 0h2M4 19.5h4m1 0h2m3 0h1m3 0h2m2 0h1m1 0h1m2 0h2m1 0h1M2 20.5h1m2 0h1m2 0h2m4 0h2m2 0h3m3 0h2m3 0h2M3 21.5h1m1 0h1m3 0h1m1 0h1m3 0h1m1 0h1m1 0h1m1 0h4m1 0h2m1 0h1M2 22.5h1m1 0h3m1 0h2m1 0h3m1 0h6m1 0h5M10 23.5h2m2 0h1m3 0h1m3 0h1m3 0h1m1 0h3M2 24.5h7m4 0h1m1 0h1m3 0h1m1 0h2m1 0h1m1 0h2m1 0h2M2 25.5h1m5 0h1m3 0h1m1 0h3m1 0h2m2 0h1m3 0h2m1 0h2M2 26.5h1m1 0h3m1 0h1m1 0h1m1 0h3m1 0h4m2 0h5M2 27.5h1m1 0h3m1 0h1m2 0h3m8 0h1m2 0h2m1 0h3M2 28.5h1m1 0h3m1 0h1m1 0h1m1 0h1m7 0h2m1 0h1m1 0h3m2 0h1M2 29.5h1m5 0h1m2 0h2m3 0h1m1 0h9m2 0h1M2 30.5h7m1 0h1m2 0h1m3 0h3m1 0h2m2 0h1m3 0h2"/></svg>
+      <button class="share-go" id="shareGo" type="button" data-i18n="Share link">Share link</button><div class="share-url">https://nourmarzouka.github.io/happy-town/</div></div>
+    <div class="share-pane" hidden><p data-i18n="Scan to download the game file, then open it to play offline">Scan to download the game file, then open it to play offline</p><svg role="img" aria-label="QR" class="qrImg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41" shape-rendering="crispEdges"><path fill="#ffffff" d="M0 0h41v41H0z"/><path stroke="#1f2a44" d="M2 2.5h7m6 0h1m4 0h4m1 0h2m5 0h7M2 3.5h1m5 0h1m2 0h1m1 0h1m2 0h2m2 0h1m1 0h2m2 0h2m1 0h1m2 0h1m5 0h1M2 4.5h1m1 0h3m1 0h1m1 0h1m3 0h1m2 0h1m3 0h4m3 0h3m1 0h1m1 0h3m1 0h1M2 5.5h1m1 0h3m1 0h1m1 0h3m6 0h1m4 0h1m1 0h4m2 0h1m1 0h3m1 0h1M2 6.5h1m1 0h3m1 0h1m1 0h2m1 0h1m1 0h1m1 0h3m1 0h2m1 0h2m1 0h1m2 0h1m1 0h1m1 0h3m1 0h1M2 7.5h1m5 0h1m1 0h1m2 0h3m1 0h1m1 0h1m4 0h1m2 0h3m2 0h1m5 0h1M2 8.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M10 9.5h1m2 0h2m1 0h1m1 0h1m1 0h1m2 0h2m3 0h1m1 0h1M2 10.5h1m1 0h5m2 0h2m1 0h1m3 0h11m1 0h1m1 0h5M2 11.5h2m1 0h1m3 0h1m2 0h3m2 0h1m2 0h4m1 0h1m1 0h1m2 0h1m6 0h1M2 12.5h1m5 0h3m1 0h1m2 0h4m1 0h1m1 0h1m4 0h8m2 0h2M3 13.5h1m1 0h2m3 0h1m2 0h1m3 0h1m2 0h4m2 0h1m1 0h1m2 0h1m6 0h1M2 14.5h2m1 0h6m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h4m1 0h2m1 0h5M4 15.5h1m2 0h1m1 0h1m1 0h1m2 0h1m1 0h1m1 0h2m1 0h2m1 0h1m8 0h1M3 16.5h7m1 0h1m2 0h6m2 0h2m2 0h1m1 0h2m1 0h1m1 0h3m1 0h2M2 17.5h1m1 0h1m1 0h1m3 0h1m3 0h2m2 0h1m1 0h4m1 0h2m4 0h1m1 0h2M4 18.5h2m2 0h4m1 0h2m2 0h1m1 0h1m1 0h1m2 0h1m1 0h9m1 0h1m1 0h1M2 19.5h1m1 0h1m2 0h1m3 0h1m5 0h2m1 0h3m2 0h1m1 0h1m2 0h1m2 0h1m2 0h2M2 20.5h4m1 0h3m1 0h1m1 0h3m4 0h1m7 0h3m2 0h1m1 0h1m1 0h2M3 21.5h1m1 0h1m4 0h1m3 0h2m2 0h1m1 0h1m1 0h2m1 0h1m2 0h6m4 0h1M2 22.5h4m2 0h2m2 0h1m1 0h1m3 0h2m4 0h2m1 0h1m1 0h1m1 0h2m1 0h3M3 23.5h1m9 0h1m2 0h1m1 0h2m1 0h1m1 0h1m1 0h1m1 0h1m2 0h2m3 0h1m1 0h1M2 24.5h2m1 0h1m1 0h2m5 0h1m2 0h2m1 0h1m1 0h2m3 0h5m1 0h3m1 0h2M3 25.5h1m2 0h2m1 0h2m1 0h2m4 0h1m1 0h1m2 0h2m3 0h3m1 0h3m2 0h1M4 26.5h3m1 0h1m2 0h3m2 0h1m2 0h1m2 0h1m1 0h1m1 0h4m1 0h2m1 0h1m1 0h2M2 27.5h3m5 0h1m1 0h3m2 0h1m1 0h1m2 0h1m1 0h2m1 0h2m1 0h1m2 0h1M2 28.5h1m3 0h1m1 0h1m1 0h1m4 0h3m2 0h1m1 0h1m1 0h1m1 0h4m1 0h4m2 0h2M2 29.5h1m1 0h1m1 0h2m2 0h3m1 0h1m1 0h3m4 0h2m3 0h3m1 0h1M2 30.5h1m3 0h6m2 0h3m2 0h3m2 0h2m2 0h9m1 0h1M10 31.5h1m4 0h1m2 0h1m1 0h6m4 0h1m3 0h2M2 32.5h7m2 0h5m1 0h1m4 0h2m3 0h2m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M2 33.5h1m5 0h1m1 0h1m1 0h1m3 0h3m1 0h2m1 0h1m1 0h1m2 0h1m1 0h1m3 0h2M2 34.5h1m1 0h3m1 0h1m1 0h3m1 0h1m2 0h1m1 0h1m1 0h2m1 0h11m1 0h2M2 35.5h1m1 0h3m1 0h1m1 0h4m1 0h1m2 0h8m1 0h1m1 0h1m1 0h2m1 0h2m1 0h2M2 36.5h1m1 0h3m1 0h1m1 0h3m1 0h1m1 0h3m4 0h2m1 0h5m6 0h2M2 37.5h1m5 0h1m2 0h1m1 0h2m1 0h3m4 0h3m4 0h1m1 0h1m1 0h1m3 0h1M2 38.5h7m1 0h1m1 0h2m1 0h2m1 0h2m4 0h5m2 0h2m1 0h1m1 0h3"/></svg>
+      <a class="share-go" href="https://github.com/NourMarzouka/happy-town/releases/latest/download/HappyTown.html" data-i18n="⬇️ Download">⬇️ Download</a><div class="share-url">https://github.com/NourMarzouka/happy-town/releases/latest/download/HappyTown.html</div></div>
+  </dialog>
 
   <div id="toast" class="hidden"></div>
   <div id="confetti"></div>
