@@ -24,6 +24,9 @@ Bigger buildings unlock as the town grows.
 - 🏘️ Keep as many towns as you like. Each one is saved on its own; 🗑️ removes one (tap twice).
 - 🗺️ Before a new town starts, pick the land: 🌳 green land, ⛰️ mountains with snowy peaks, 🏜️ desert with palms, cacti and camels, or a bit of everything. Tick 🎨 ♾️🪙 for unlimited coins.
 - 🗣️ Goals, tips and building facts are read aloud in Arabic or English for children who can't read yet. The 🗣️ button turns it off. The game uses the clearest voice on the device; Microsoft Edge on Windows, Android and iPhone/iPad have good Arabic voices.
+  Arabic speech uses fully vowelled text (`src/say-ar.js`) with numbers written as words.
+  For a natural voice, record every sentence once with a speech service such as HUMAIN Voice:
+  `TTS_URL=... TTS_KEY=... TTS_VOICE=... npm run voice` fills `src/voice/clips.json`, and the game then plays those clips (still offline).
 
 ## A living town
 - 🚶 People walk on the pavements, some with their dog. Tap someone to see what they wish for.

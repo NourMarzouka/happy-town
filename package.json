@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "build:offline": "vite build && node scripts/offline.mjs"
+    "build:offline": "vite build && node scripts/offline.mjs",
+    "voice": "node scripts/make-voice.mjs"
   },
   "keywords": [],
   "author": "",
