@@ -9,5 +9,5 @@ const js = fs.readdirSync('dist/assets').find((f) => f.endsWith('.js'));
 const code = fs.readFileSync('dist/assets/' + js, 'utf8').replace(/<\/script/g, '<\\/script');
 // put the game code at the end of <body> so the page exists before it runs
 html = html.replace('<!--JS-->', '').replace('</body>', () => `<script type="module">${code}</script>\n</body>`);
-fs.writeFileSync('dist/happy-town-offline.html', html);
-console.log('wrote dist/happy-town-offline.html', Math.round(html.length / 1024) + ' KB');
+fs.writeFileSync('dist/HappyTown.html', html);
+console.log('wrote dist/HappyTown.html', Math.round(html.length / 1024) + ' KB');

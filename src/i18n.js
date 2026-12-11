@@ -11,6 +11,16 @@ const AR = {
   'Hooray!': 'أحسنت!',
   'Adventure complete!': 'انتهت المغامرة!',
   'You did it all! Keep building!': 'أنجزت كل شيء! واصل البناء!',
+  // for parents
+  '🤍 Designed by Nour Eldin Salah — a sadaqah jariyah for his parents, may God forgive them': '🤍 تصميم: نور الدين صلاح — صدقة جارية عن والديه، غفر الله لهما',
+  '📤 Share the game': '📤 شارِك اللعبة',
+  '⬇️ Play offline': '⬇️ للعب بدون إنترنت',
+  '⚠️ Disclaimer': '⚠️ إخلاء مسؤولية',
+  'Scan with a phone camera': 'امسح الرمز بكاميرا الجوال',
+  'Share link': 'شارِك الرابط',
+  '✓ Link copied': '✓ تم نسخ الرابط',
+  'Scan to download the game file, then open it to play offline': 'امسح الرمز لتحميل ملف اللعبة، ثم افتحه للعب بدون إنترنت',
+  '⬇️ Download': '⬇️ تحميل',
   // goals
   'Build 6 roads': 'ابنِ 6 طرق',
   'Build 3 houses': 'ابنِ 3 بيوت',
