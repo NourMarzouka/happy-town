@@ -6,6 +6,7 @@ import { initAudio, sfx, setSfx, setMusic } from './audio.js';
 import { t as tr, applyLang, toggleLang, getLang } from './i18n.js';
 import { createLife } from './life.js';
 import { createDrive } from './drive.js';
+import { speakKey, stopSpeech, speaking } from './voice.js';
 import './parents.js';
 
 const { N } = S;
@@ -712,9 +713,9 @@ function sayTip(key) {
   const now = performance.now();
   if (key === lastSaid && now - lastSaidAt < 60000) return;
   if (now - lastSaidAt < 12000) return;
-  if (window.speechSynthesis && speechSynthesis.speaking) return;
+  if (speaking()) return;
   lastSaid = key; lastSaidAt = now;
-  speak(tr(TIPS[key]));
+  speakKey(TIPS[key]);
 }
 const TIPS = {
   fire: 'A fire! Tap it to spray water, or build a rescue station.',
@@ -765,7 +766,7 @@ function updateUI() {
   const goalKey = (state.scenario || 'town') + state.goal;
   if (goalKey !== lastGoalKey && started() && !drive.active) {
     lastGoalKey = goalKey;
-    if (readAloud) setTimeout(() => speak(g ? tr(g.text) : tr(state.scenario ? 'Adventure complete!' : 'You did it all! Keep building!')), 900);
+    if (readAloud) setTimeout(() => speakKey(goalEn()), 900);
   }
   if (g) {
     $('goalIco').textContent = g.ico;
@@ -898,7 +899,7 @@ function showInfo(x, z) {
   $('infoTitle').textContent = tr(names[kind]) + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
   const fact = kind === 'tree' && S.zoneAt(state, x, z) === 's' ? FACTS.desert : FACTS[kind];
   $('infoFact').textContent = '💡 ' + tr(fact);
-  if (readAloud) speak(tr(names[kind]) + '. ' + tr(fact));
+  if (readAloud) speakKey([names[kind], fact]);
   $('infoActions').classList.toggle('hidden', t.t !== 'house');
   $('infoDeco').classList.toggle('on', !!t.deco);
   const rows = [];
@@ -1336,7 +1337,7 @@ function showTowns() {
   $('newTown').classList.add('hidden');
   $('towns').classList.remove('hidden');
   sfx('click');
-  if (readAloud) speak(tr('My towns'));
+  if (readAloud) speakKey('My towns');
 }
 let newCreative = false;
 function showNewTown() {
@@ -1346,7 +1347,7 @@ function showNewTown() {
   newCreative = false;
   $('newCreative').classList.remove('on');
   sfx('click');
-  if (readAloud) speak(tr('Where do you want to build your town?'));
+  if (readAloud) speakKey('Where do you want to build your town?');
 }
 document.querySelectorAll('.region').forEach((b) => {
   b.onclick = () => {
@@ -1354,7 +1355,7 @@ document.querySelectorAll('.region').forEach((b) => {
     const s = S.newState(r);
     s.id = 't' + Date.now().toString(36);
     s.creative = newCreative;
-    if (readAloud) speak(tr(S.REGIONS[r].name));
+    if (readAloud) speakKey(S.REGIONS[r].name);
     startGame(s);
     save();
   };
@@ -1363,7 +1364,7 @@ $('newCreative').onclick = () => {
   newCreative = !newCreative;
   $('newCreative').classList.toggle('on', newCreative);
   sfx(newCreative ? 'star' : 'click');
-  if (newCreative && readAloud) speak(tr('Unlimited coins'));
+  if (newCreative && readAloud) speakKey('Unlimited coins');
 };
 $('btnPlay').onclick = showTowns;
 $('btnNewTown').onclick = showNewTown;
@@ -1373,7 +1374,7 @@ $('btnRead').onclick = () => {
   readAloud = !readAloud;
   try { localStorage.setItem(READ_KEY, readAloud ? '1' : '0'); } catch (e) { /* ignore */ }
   $('btnRead').classList.toggle('off', !readAloud);
-  if (readAloud) speak($('goalText').textContent); else window.speechSynthesis?.cancel();
+  if (readAloud) speakKey(goalEn()); else stopSpeech();
   sfx('click');
 };
 $('btnRead').classList.toggle('off', !readAloud);
@@ -1443,47 +1444,11 @@ $('btnPhoto').onclick = () => {
 $('photoClose').onclick = () => { $('photo').classList.add('hidden'); sfx('click'); };
 
 // ---------- read the goal out loud ----------
-// Pick the clearest voice the device has: natural / online voices first, robotic ones last.
-let voices = [];
-function loadVoices() { try { voices = window.speechSynthesis?.getVoices() || []; } catch (e) { voices = []; } }
-loadVoices();
-window.speechSynthesis?.addEventListener?.('voiceschanged', loadVoices);
-function bestVoice(ar) {
-  if (!voices.length) loadVoices();
-  let best = null, bestScore = -1e9;
-  for (const v of voices) {
-    const lang = (v.lang || '').toLowerCase().replace('_', '-');
-    if (!lang.startsWith(ar ? 'ar' : 'en')) continue;
-    const name = v.name || '';
-    let sc = 0;
-    if (/natural|neural|online|premium|enhanced|wavenet/i.test(name)) sc += 50;
-    if (/google|microsoft|siri|apple/i.test(name)) sc += 15;
-    if (/espeak|compact|robot/i.test(name)) sc -= 60;
-    if (ar) { if (lang === 'ar-sa') sc += 8; else if (lang === 'ar-eg' || lang === 'ar-ae') sc += 5; }
-    else if (lang === 'en-us' || lang === 'en-gb') sc += 5;
-    if (v.localService === false) sc += 5;
-    if (sc > bestScore) { bestScore = sc; best = v; }
-  }
-  return best;
+function goalEn() {
+  const g = S.goalList(state)[state.goal];
+  return g ? g.text : state.scenario ? 'Adventure complete!' : 'You did it all! Keep building!';
 }
-function speak(text) {
-  const synth = window.speechSynthesis;
-  if (!synth || !text) return;
-  // say words only: no emoji, arrows or symbols
-  const clean = text.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}👉👈·•✓✔️❌✅]/gu, ' ').replace(/\s+/g, ' ').trim();
-  if (!clean) return;
-  const ar = getLang() === 'ar';
-  const v = bestVoice(ar);
-  if (ar && !v) return; // without an Arabic voice the device would read Arabic letters badly, so stay quiet
-  synth.cancel();
-  const u = new SpeechSynthesisUtterance(clean);
-  u.lang = v ? v.lang : ar ? 'ar-SA' : 'en-US';
-  if (v) u.voice = v;
-  u.rate = ar ? 0.85 : 0.92;
-  u.pitch = ar ? 1 : 1.1; // a raised pitch makes Arabic voices sound strange
-  synth.speak(u);
-}
-$('goal').onclick = () => { speak($('goalText').textContent); bump('goal'); };
+$('goal').onclick = () => { speakKey(goalEn()); bump('goal'); };
 
 // ---------- town name ----------
 $('pill-town').onclick = () => {
@@ -1564,7 +1529,7 @@ function frame(ts = 0) {
         else if (e.type === 'level') {
           const L = S.LEVELS[e.level];
           toast(L.ico + ' ' + tr(L.name) + ' 🎉', 2600);
-          if (readAloud) speak(tr(L.name));
+          if (readAloud) speakKey(L.name);
           life.celebrate();
           confetti();
           sfx('star');
