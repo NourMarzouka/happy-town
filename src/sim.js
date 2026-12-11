@@ -7,11 +7,12 @@ export const TOOLS = {
   road:     { emoji: '🛣️', cost: 5 },
   house:    { emoji: '🏠', cost: 25 },
   shop:     { emoji: '🛒', cost: 50 },
-  park:     { emoji: '🌳', cost: 30 },
+  park:     { emoji: '⛲', cost: 30 },
   play:     { emoji: '🛝', cost: 40 },
   power:    { emoji: '⚡', cost: 100 },
   water:    { emoji: '💧', cost: 100 },
   school:   { emoji: '🏫', cost: 150, unlock: 20 },
+  mosque:   { emoji: '🕌', cost: 120, unlock: 15 },
   rescue:   { emoji: '🚒', cost: 150, unlock: 30 },
   hospital: { emoji: '🏥', cost: 200, unlock: 50 },
   fun:      { emoji: '🎡', cost: 250, unlock: 80 },
@@ -22,6 +23,7 @@ export const TOOLS = {
 export const POWER_RADIUS = 6, POWER_CAP = 12;
 export const WATER_RADIUS = 6, WATER_CAP = 12;
 export const SERVICE_RADIUS = { school: 7, hospital: 8, rescue: 9 };
+const MOSQUE_RADIUS = 6;
 const SHOP_RADIUS = 5, PARK_RADIUS = 3, PLAY_RADIUS = 3, FUN_RADIUS = 7, TRAFFIC_RADIUS = 3;
 export const SCHOOL_POP = 40, HOSPITAL_POP = 80;
 export const RESIDENTS = [0, 4, 10, 24];
@@ -55,7 +57,53 @@ export const LEVELS = [
 ];
 export function levelOf(pop) { let l = 0; LEVELS.forEach((v, i) => { if (pop >= v.pop) l = i; }); return l; }
 
-export function newState() {
+// The land a town is built on. The child picks one before a new town starts.
+export const REGIONS = {
+  green: { ico: '🌳', name: 'Green land' },
+  mountain: { ico: '⛰️', name: 'Mountains' },
+  desert: { ico: '🏜️', name: 'Desert' },
+  mixed: { ico: '🗺️', name: 'A bit of everything' },
+};
+// g = grass, s = sand, r = rocky meadow. Kept as a string so it survives tiles being replaced.
+export function zoneAt(s, x, z) { return s.zone ? s.zone[idx(x, z)] : 'g'; }
+
+function makeLand(s, region) {
+  const c = Math.floor(N / 2);
+  const k = rnd(4); // which way the land is turned
+  const turn = (x, z) => [[x, z], [N - 1 - z, x], [N - 1 - x, N - 1 - z], [z, N - 1 - x]][k];
+  const wob = (x, z) => Math.sin(x * 1.3 + k) * 0.8 + Math.cos(z * 1.1 - k) * 0.8;
+  let zone = '';
+  const peaks = [];
+  for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+    const [u, v] = turn(x, z);
+    const fromMid = Math.max(Math.abs(x - c), Math.abs(z - c));
+    let ch = 'g';
+    if (region === 'desert') ch = 's';
+    else if (region === 'mountain') {
+      ch = 'r';
+      const d = fromMid + wob(x, z) * 0.6;
+      if (d > 7.5 && Math.random() < 0.55) peaks.push([x, z]);
+      else if (d > 6 && Math.random() < 0.12) peaks.push([x, z]);
+    } else if (region === 'mixed') {
+      const dd = Math.hypot(u - (N - 3), v - 3) + wob(x, z);
+      const dm = Math.hypot(u - 3, v - (N - 3)) + wob(x, z);
+      if (dd < 8) ch = 's';
+      else if (dm < 8) { ch = 'r'; if (dm < 5.5 && Math.random() < 0.6) peaks.push([x, z]); }
+    }
+    if (region === 'desert' && fromMid > 6 && Math.random() < 0.07) peaks.push([x, z]);
+    zone += ch;
+  }
+  s.zone = zone;
+  s.region = region;
+  for (const [x, z] of peaks) {
+    if (Math.abs(x - c) < 3 && Math.abs(z - c) < 3) continue;
+    if (get(s, x, z).t === 'empty') set(s, x, z, { t: 'mountain' });
+  }
+  // desert has fewer plants: palms and cacti instead of a forest
+  if (region === 'desert') for (const t of s.grid) if (t.tree && Math.random() < 0.6) t.tree = 0;
+}
+
+export function newState(region = 'green') {
   const grid = [];
   for (let i = 0; i < N * N; i++) grid.push({ t: 'empty', seed: rnd(1000) });
   const s = {
@@ -74,6 +122,7 @@ export function newState() {
     if (Math.abs(x - c) < 3 && Math.abs(z - c) < 3) continue;
     if (get(s, x, z).t === 'empty') get(s, x, z).tree = 1;
   }
+  makeLand(s, region);
   return s;
 }
 
@@ -137,7 +186,7 @@ export function step(s, quiet = false) {
   s.powerUse = pw.use; s.powerCap = pw.cap;
   s.waterUse = wt.use; s.waterCap = wt.cap;
 
-  const by = { house: [], shop: [], park: [], road: [], play: [], fun: [], school: [], hospital: [], rescue: [] };
+  const by = { house: [], shop: [], park: [], road: [], play: [], fun: [], school: [], hospital: [], rescue: [], mosque: [] };
   forEachTile(s, (t, x, z) => { if (by[t.t]) by[t.t].push({ t, x, z }); });
   const houses = by.house;
   const near = (list, x, z, r) => list.some((p) => dist(p.x, p.z, x, z) <= r);
@@ -226,6 +275,7 @@ export function step(s, quiet = false) {
     happy += Math.min(3, treesNear) * 2;
     if (t.deco) happy += 4;
     if (near(by.fun, h.x, h.z, FUN_RADIUS)) happy += 15;
+    if (near(by.mosque, h.x, h.z, MOSQUE_RADIUS)) happy += 8;
     let ppl = 0, rd = 0;
     for (const o of houses) if (dist(o.x, o.z, h.x, h.z) <= TRAFFIC_RADIUS) ppl += RESIDENTS[o.t.lvl || 1];
     for (const r of by.road) if (dist(r.x, r.z, h.x, h.z) <= TRAFFIC_RADIUS) rd++;
@@ -280,7 +330,7 @@ export function step(s, quiet = false) {
     if (!b.t.watered) p.push('water');
     b.t.problems = p;
   }
-  for (const b of by.rescue) b.t.problems = touchesRoad(s, b.x, b.z) ? [] : ['road'];
+  for (const b of [...by.rescue, ...by.mosque]) b.t.problems = touchesRoad(s, b.x, b.z) ? [] : ['road'];
 
   forEachTile(s, (t) => {
     if (t.t === 'power' || t.t === 'water') costs += 1;
@@ -315,7 +365,7 @@ export function step(s, quiet = false) {
 export function canPlace(s, tool, x, z) {
   if (!inside(x, z)) return false;
   const t = get(s, x, z);
-  if (tool === 'bulldoze') return (t.t !== 'empty' && t.t !== 'hall') || !!t.tree;
+  if (tool === 'bulldoze') return (t.t !== 'empty' && t.t !== 'hall') || !!t.tree; // mountains can be flattened too
   if (tool === 'look') return true;
   if (tool === 'tree') return t.t === 'empty' && !t.tree;
   return t.t === 'empty';
@@ -342,8 +392,9 @@ export const GOALS = [
   { ico: '👨‍👩‍👧', text: 'Reach 25 people', val: (s) => s.pop, need: 25 },
   { ico: '🛒', text: 'Open a shop', val: (s) => count(s, 'shop'), need: 1 },
   { ico: '🏫', text: 'Build a school', val: (s) => count(s, 'school'), need: 1 },
+  { ico: '🕌', text: 'Build a mosque', val: (s) => count(s, 'mosque'), need: 1 },
   { ico: '🚒', text: 'Build a rescue station', val: (s) => count(s, 'rescue'), need: 1 },
-  { ico: '🌳', text: 'Make a park', val: (s) => count(s, 'park'), need: 1 },
+  { ico: '⛲', text: 'Make a park', val: (s) => count(s, 'park'), need: 1 },
   { ico: '🏡', text: 'Grow a big house', val: (s) => countLvl(s, 2), need: 1 },
   { ico: '🔥', text: 'Put out a fire', val: (s) => s.stats.fires, need: 1 },
   { ico: '🏥', text: 'Build a hospital', val: (s) => count(s, 'hospital'), need: 1 },
@@ -382,7 +433,7 @@ export const SCENARIOS = {
     goals: [
       { ico: '🏥', text: 'Build a hospital', val: (s) => count(s, 'hospital'), need: 1 },
       { ico: '🚑', text: 'Help 8 sick people', val: (s) => s.stats.healed, need: 8 },
-      { ico: '🌳', text: 'Make 2 parks so people stay healthy', val: (s) => count(s, 'park'), need: 2 },
+      { ico: '⛲', text: 'Make 2 parks so people stay healthy', val: (s) => count(s, 'park'), need: 2 },
       { ico: '😊', text: 'Make the town happy', val: (s) => (s.mood >= 70 ? 1 : 0), need: 1 },
     ],
   },
@@ -402,7 +453,7 @@ Object.assign(SCENARIOS, {
     ico: '🐱', name: 'Lost kittens', money: 500,
     goals: [
       { ico: '🐱', text: 'Find the lost kitten', val: (s) => s.stats.kittens, need: 1 },
-      { ico: '🌳', text: 'Make 2 parks for the kittens to play', val: (s) => count(s, 'park'), need: 2 },
+      { ico: '⛲', text: 'Make 2 parks for the kittens to play', val: (s) => count(s, 'park'), need: 2 },
       { ico: '🐾', text: 'Find 6 kittens', val: (s) => s.stats.kittens, need: 6 },
       { ico: '😊', text: 'Make the town happy', val: (s) => (s.mood >= 70 ? 1 : 0), need: 1 },
     ],
@@ -412,7 +463,7 @@ Object.assign(SCENARIOS, {
     goals: [
       { ico: '🌲', text: 'Plant 10 trees', val: (s) => s.stats.planted, need: 10 },
       { ico: '⚡', text: 'Build a new wind turbine', val: (s) => s.stats.turbines, need: 1 },
-      { ico: '🌳', text: 'Make 3 parks', val: (s) => count(s, 'park'), need: 3 },
+      { ico: '⛲', text: 'Make 3 parks', val: (s) => count(s, 'park'), need: 3 },
       { ico: '🌟', text: 'Make the town super happy', val: (s) => (s.mood >= 78 ? 1 : 0), need: 1 },
     ],
   },
@@ -429,7 +480,7 @@ Object.assign(SCENARIOS, {
     ico: '🌙', name: 'Eid joy', money: 700,
     goals: [
       { ico: '🏮', text: 'Tap homes to hang 6 lanterns', val: (s) => s.stats.lanterns, need: 6 },
-      { ico: '🛝', text: 'Build a playground', val: (s) => count(s, 'play'), need: 1 },
+      { ico: '🕌', text: 'Build a mosque', val: (s) => count(s, 'mosque'), need: 1 },
       { ico: '🎡', text: 'Build a fun fair', val: (s) => count(s, 'fun'), need: 1 },
       { ico: '🎆', text: 'Make the town super happy', val: (s) => (s.mood >= 80 ? 1 : 0), need: 1 },
     ],

@@ -12,13 +12,18 @@ There is no way to lose: a grumpy town just asks for help.
 🤍 تصميم: نور الدين صلاح — صدقة جارية عن والديه، غفر الله لهما
 
 ## Places to build
-Roads, homes, shops, parks, playgrounds 🛝, wind turbines ⚡, water towers 💧, schools 🏫, rescue stations 🚒, hospitals 🏥 and a fun fair 🎡.
+Roads, homes, shops, parks ⛲, playgrounds 🛝, wind turbines ⚡, water towers 💧, schools 🏫, mosques 🕌, rescue stations 🚒, hospitals 🏥 and a fun fair 🎡.
 Bigger buildings unlock as the town grows.
 
 ## Surprises and rescues
 - 🔥 Fires: tap the fire to spray water, or build a rescue station and a fire truck drives out.
 - 🤒 Sick people: build a hospital and an ambulance drives out to help.
 - ❄️ Winter: snow falls and covers the roads. Tap snowy roads to clear them, or let the rescue station's snow plows do it.
+
+## My towns and lands
+- 🏘️ Keep as many towns as you like. Each one is saved on its own; 🗑️ removes one (tap twice).
+- 🗺️ Before a new town starts, pick the land: 🌳 green land, ⛰️ mountains with snowy peaks, 🏜️ desert with palms, cacti and camels, or a bit of everything. Tick 🎨 ♾️🪙 for unlimited coins.
+- 🗣️ Goals, tips and building facts are read aloud in Arabic or English for children who can't read yet. The 🗣️ button turns it off. The game uses the clearest voice on the device; Microsoft Edge on Windows, Android and iPhone/iPad have good Arabic voices.
 
 ## A living town
 - 🚶 People walk on the pavements, some with their dog. Tap someone to see what they wish for.
@@ -34,9 +39,8 @@ Eight short missions from the start screen: ❄️ Snow storm, 🔥 Fire rescue,
 - 🚗 Drive your own car around town, or 🚶 walk. Use the big arrow buttons or the keyboard arrows. Drive to treasure and kittens to collect them.
 - 📷 Take a photo of your town and save it.
 - ↶ Undo the last thing you built.
-- 🎨 Creative mode: unlimited coins and every building unlocked, in its own saved town.
 - 👆 Tap a home to paint it 🎨 a new colour or hang 🏮 lanterns. Every building has a little fact 💡.
-- 🔈 Tap the goal card to hear it read out loud (uses the voices on your device).
+- 🔈 Tap the goal card to hear it again.
 
 ## How to play
 - Pick a tool at the bottom, then tap the map to build. Drag to draw long roads.
