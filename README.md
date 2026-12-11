@@ -20,14 +20,30 @@ Bigger buildings unlock as the town grows.
 - 🤒 Sick people: build a hospital and an ambulance drives out to help.
 - ❄️ Winter: snow falls and covers the roads. Tap snowy roads to clear them, or let the rescue station's snow plows do it.
 
+## A living town
+- 🚶 People walk on the pavements, some with their dog. Tap someone to see what they wish for.
+- 🐶🐱 Pets play in parks and playgrounds, 🦆 ducks swim around the island, birds and butterflies fly about. Tap them to say hello.
+- 💎 A treasure chest sometimes hides on the grass. Tap it for coins.
+- 🌧️ Rain showers end with a 🌈 rainbow. A happy town has 🎆 fireworks in the evening.
+- ⛺ → 🚀 The town grows from a tiny village to a future city, with balloons and fireworks at each new level. Tap the town name to change it.
+
 ## Adventures
-Four short missions from the start screen: ❄️ Snow storm, 🔥 Fire rescue, 🚑 Get well and 🛝 Kids' town.
+Eight short missions from the start screen: ❄️ Snow storm, 🔥 Fire rescue, 🚑 Get well, 🛝 Kids' town, 🐱 Lost kittens, 🌱 Green town, 🎁 Gift day and 🌙 Eid joy.
+
+## More to do
+- 🚗 Drive your own car around town, or 🚶 walk. Use the big arrow buttons or the keyboard arrows. Drive to treasure and kittens to collect them.
+- 📷 Take a photo of your town and save it.
+- ↶ Undo the last thing you built.
+- 🎨 Creative mode: unlimited coins and every building unlocked, in its own saved town.
+- 👆 Tap a home to paint it 🎨 a new colour or hang 🏮 lanterns. Every building has a little fact 💡.
+- 🔈 Tap the goal card to hear it read out loud (uses the voices on your device).
 
 ## How to play
 - Pick a tool at the bottom, then tap the map to build. Drag to draw long roads.
 - 👆 Look: drag to move around, tap a building to see what it needs.
 - Two fingers (or right mouse button) move and zoom the camera. The side buttons turn and zoom too.
 - 🚜 removes things and gives half the coins back.
+- 🌲 plants a tree. Trees near homes make people a little happier.
 - Finish goals to earn ⭐ and bonus coins. Homes grow bigger when people are happy.
 - The game saves itself in the browser.
 
@@ -41,7 +57,7 @@ Run `npm run build:offline`, then open `dist/HappyTown.html` by double-clicking 
 ```
 npm install
 npm run dev     # local play
-npm run build   # makes the dist/ folder (about 650 KB)
+npm run build   # makes the dist/ folder (about 700 KB)
 ```
 Everything (3D models, sounds, music) is made in code with [three.js](https://threejs.org) and Web Audio, so there are no asset files.
 
