@@ -15,6 +15,7 @@ export const TOOLS = {
   rescue:   { emoji: '🚒', cost: 150, unlock: 30 },
   hospital: { emoji: '🏥', cost: 200, unlock: 50 },
   fun:      { emoji: '🎡', cost: 250, unlock: 80 },
+  tree:     { emoji: '🌲', cost: 5 },
   bulldoze: { emoji: '🚜', cost: 0 },
 };
 
@@ -41,7 +42,18 @@ export const PROBLEMS = {
 };
 const ORDER = Object.keys(PROBLEMS);
 
-const DAY = 120; // ticks per day
+export const DAY = 120; // ticks per day
+
+// Town grows from a tiny village to a future city as people move in
+export const LEVELS = [
+  { pop: 0, ico: '⛺', name: 'Tiny village' },
+  { pop: 25, ico: '🏡', name: 'Small town' },
+  { pop: 80, ico: '🏘️', name: 'Growing town' },
+  { pop: 180, ico: '🏙️', name: 'Big city' },
+  { pop: 320, ico: '🌇', name: 'Happy city' },
+  { pop: 500, ico: '🚀', name: 'Future city' },
+];
+export function levelOf(pop) { let l = 0; LEVELS.forEach((v, i) => { if (pop >= v.pop) l = i; }); return l; }
 
 export function newState() {
   const grid = [];
@@ -50,7 +62,8 @@ export function newState() {
     grid, money: 400, stars: 0, goal: 0, time: 0.3, tick: 0,
     pop: 0, mood: 70, powerUse: 0, powerCap: 0, waterUse: 0, waterCap: 0,
     income: 0, winter: false, snowLevel: 0,
-    stats: { fires: 0, healed: 0, snow: 0 },
+    stats: { fires: 0, healed: 0, snow: 0, kittens: 0, gifts: 0, lanterns: 0, planted: 0, turbines: 0, treasure: 0 },
+    level: 0,
     scenario: null,
   };
   const c = Math.floor(N / 2);
@@ -118,7 +131,7 @@ export function isWinter(s) {
 export function step(s, quiet = false) {
   const events = [];
   if (!quiet) s.tick++;
-  s.stats = s.stats || { fires: 0, healed: 0, snow: 0 };
+  s.stats = { fires: 0, healed: 0, snow: 0, kittens: 0, gifts: 0, lanterns: 0, planted: 0, turbines: 0, treasure: 0, ...s.stats };
   const pw = supply(s, 'power', POWER_RADIUS, POWER_CAP, 'powered');
   const wt = supply(s, 'water', WATER_RADIUS, WATER_CAP, 'watered');
   s.powerUse = pw.use; s.powerCap = pw.cap;
@@ -160,6 +173,10 @@ export function step(s, quiet = false) {
     if (houses.length && Math.random() < sickRate) {
       const v = houses[rnd(houses.length)];
       if (!v.t.fire && !v.t.sick) { v.t.sick = 1; events.push({ type: 'sick', x: v.x, z: v.z }); }
+    }
+    if (scen === 'gifts' && houses.length && Math.random() < 1 / 4) {
+      const v = houses[rnd(houses.length)];
+      if (!v.t.wish && !v.t.fire) v.t.wish = 1;
     }
     for (const v of targets) {
       const t = v.t;
@@ -204,6 +221,10 @@ export function step(s, quiet = false) {
     const parksNear = by.park.filter((p) => dist(p.x, p.z, h.x, h.z) <= PARK_RADIUS).length;
     happy += Math.min(2, parksNear) * 10;
     if (near(by.play, h.x, h.z, PLAY_RADIUS)) happy += 12;
+    let treesNear = 0;
+    for (let dz = -2; dz <= 2 && treesNear < 3; dz++) for (let dx = -2; dx <= 2; dx++) if (inside(h.x + dx, h.z + dz) && get(s, h.x + dx, h.z + dz).tree) treesNear++;
+    happy += Math.min(3, treesNear) * 2;
+    if (t.deco) happy += 4;
     if (near(by.fun, h.x, h.z, FUN_RADIUS)) happy += 15;
     let ppl = 0, rd = 0;
     for (const o of houses) if (dist(o.x, o.z, h.x, h.z) <= TRAFFIC_RADIUS) ppl += RESIDENTS[o.t.lvl || 1];
@@ -271,6 +292,10 @@ export function step(s, quiet = false) {
 
   s.pop = pop;
   s.mood = moodW ? moodSum / moodW : 70;
+  if (!scen && !quiet) {
+    const lv = levelOf(pop);
+    if (lv > (s.level || 0)) { s.level = lv; events.push({ type: 'level', level: lv }); }
+  }
   if (!quiet) {
     s.income = income - costs;
     s.money = Math.max(0, s.money + s.income);
@@ -292,12 +317,13 @@ export function canPlace(s, tool, x, z) {
   const t = get(s, x, z);
   if (tool === 'bulldoze') return (t.t !== 'empty' && t.t !== 'hall') || !!t.tree;
   if (tool === 'look') return true;
+  if (tool === 'tree') return t.t === 'empty' && !t.tree;
   return t.t === 'empty';
 }
 
 export function isLocked(s, tool) {
   const u = TOOLS[tool].unlock;
-  if (!u || s.scenario) return false;
+  if (!u || s.scenario || s.creative) return false;
   if (s.pop >= u) { s.unlocked = s.unlocked || {}; s.unlocked[tool] = true; }
   return !s.unlocked?.[tool];
 }
@@ -371,6 +397,45 @@ export const SCENARIOS = {
   },
 };
 
+Object.assign(SCENARIOS, {
+  kitten: {
+    ico: '🐱', name: 'Lost kittens', money: 500,
+    goals: [
+      { ico: '🐱', text: 'Find the lost kitten', val: (s) => s.stats.kittens, need: 1 },
+      { ico: '🌳', text: 'Make 2 parks for the kittens to play', val: (s) => count(s, 'park'), need: 2 },
+      { ico: '🐾', text: 'Find 6 kittens', val: (s) => s.stats.kittens, need: 6 },
+      { ico: '😊', text: 'Make the town happy', val: (s) => (s.mood >= 70 ? 1 : 0), need: 1 },
+    ],
+  },
+  green: {
+    ico: '🌱', name: 'Green town', money: 500,
+    goals: [
+      { ico: '🌲', text: 'Plant 10 trees', val: (s) => s.stats.planted, need: 10 },
+      { ico: '⚡', text: 'Build a new wind turbine', val: (s) => s.stats.turbines, need: 1 },
+      { ico: '🌳', text: 'Make 3 parks', val: (s) => count(s, 'park'), need: 3 },
+      { ico: '🌟', text: 'Make the town super happy', val: (s) => (s.mood >= 78 ? 1 : 0), need: 1 },
+    ],
+  },
+  gifts: {
+    ico: '🎁', name: 'Gift day', money: 500,
+    goals: [
+      { ico: '🎁', text: 'Tap a home with a gift bubble', val: (s) => s.stats.gifts, need: 1 },
+      { ico: '🛝', text: 'Build a playground', val: (s) => count(s, 'play'), need: 1 },
+      { ico: '💝', text: 'Give 12 gifts', val: (s) => s.stats.gifts, need: 12 },
+      { ico: '🌟', text: 'Make the town super happy', val: (s) => (s.mood >= 78 ? 1 : 0), need: 1 },
+    ],
+  },
+  eid: {
+    ico: '🌙', name: 'Eid joy', money: 700,
+    goals: [
+      { ico: '🏮', text: 'Tap homes to hang 6 lanterns', val: (s) => s.stats.lanterns, need: 6 },
+      { ico: '🛝', text: 'Build a playground', val: (s) => count(s, 'play'), need: 1 },
+      { ico: '🎡', text: 'Build a fun fair', val: (s) => count(s, 'fun'), need: 1 },
+      { ico: '🎆', text: 'Make the town super happy', val: (s) => (s.mood >= 80 ? 1 : 0), need: 1 },
+    ],
+  },
+});
+
 export function goalList(s) { return s.scenario ? SCENARIOS[s.scenario].goals : GOALS; }
 
 // A ready-made town for the adventures
@@ -392,7 +457,9 @@ export function makeScenario(id) {
   swap(7, 5, 'power'); swap(13, 11, 'power'); swap(8, 17, 'power');
   swap(12, 7, 'water'); swap(6, 13, 'water'); swap(16, 17, 'water');
   swap(9, 11, 'shop'); swap(16, 5, 'shop'); swap(11, 15, 'shop');
-  if (id !== 'kids') { swap(14, 13, 'school'); swap(4, 7, 'park'); }
+  if (id !== 'kids') swap(14, 13, 'school');
+  if (!['kids', 'kitten', 'green'].includes(id)) swap(4, 7, 'park');
+  if (id === 'eid') s.time = 0.72;
   if (id === 'snow') { s.stormLeft = 140; swap(8, 13, 'play'); }
   // add enough power and water so the adventure is about its own problem
   for (const [type, key] of [['power', 'powered'], ['water', 'watered']]) {
@@ -416,5 +483,19 @@ export function makeScenario(id) {
   }
   step(s, true);
   for (const t of s.grid) if (t.t === 'house') t.happy = 65;
+  if (id === 'kitten') for (let i = 0; i < 3; i++) hideKitten(s);
   return s;
+}
+
+// A kitten hides on a quiet tile: under trees, in parks or on the grass
+export function hideKitten(s) {
+  s.kittens = s.kittens || [];
+  for (let tries = 0; tries < 200; tries++) {
+    const x = rnd(N), z = rnd(N);
+    const t = get(s, x, z);
+    if (!(t.t === 'empty' || t.t === 'park') || s.kittens.some(([a, b]) => a === x && b === z)) continue;
+    if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
+    s.kittens.push([x, z]);
+    return;
+  }
 }

@@ -74,6 +74,18 @@ export function sfx(name) {
     case 'heal': [659, 784, 988, 1319].forEach((f, i) => tone(f, t + i * 0.08, 0.3, 'sine', 0.25)); break;
     case 'whoosh': noise(t, 0.4, 0.35, 1200); tone(300, t, 0.3, 'sine', 0.08, 900); break;
     case 'grumpy': tone(330, t, 0.18, 'triangle', 0.2, 220); break;
+    case 'meow': tone(700, t, 0.12, 'sine', 0.22, 950); tone(950, t + 0.12, 0.25, 'sine', 0.2, 600); break;
+    case 'woof': tone(260, t, 0.09, 'sawtooth', 0.15, 180); tone(240, t + 0.14, 0.1, 'sawtooth', 0.15, 170); break;
+    case 'quack': tone(520, t, 0.12, 'square', 0.1, 380); tone(500, t + 0.16, 0.12, 'square', 0.1, 360); break;
+    case 'hi': tone(440, t, 0.1, 'triangle', 0.25, 520); tone(660, t + 0.1, 0.16, 'triangle', 0.25); break;
+    case 'hi2': tone(660, t, 0.08, 'triangle', 0.25, 780); tone(990, t + 0.09, 0.14, 'triangle', 0.25); break;
+    case 'treasure': [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, t + i * 0.06, 0.25, 'square', 0.1)); break;
+    case 'launch': tone(300, t, 0.5, 'sine', 0.06, 1400); noise(t, 0.4, 0.08, 3000); break;
+    case 'boom': noise(t, 0.6, 0.35, 500); tone(90, t, 0.4, 'sine', 0.25, 50); break;
+    case 'honk': tone(392, t, 0.18, 'square', 0.14); tone(494, t, 0.18, 'square', 0.1); break;
+    case 'shutter': noise(t, 0.05, 0.4, 5000); noise(t + 0.09, 0.06, 0.35, 4000); break;
+    case 'undo': tone(700, t, 0.12, 'triangle', 0.25, 400); break;
+    case 'engine': tone(110, t, 0.25, 'sawtooth', 0.05, 160); break;
   }
 }
 

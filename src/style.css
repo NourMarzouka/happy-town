@@ -200,3 +200,45 @@ button { font-family: inherit; cursor: pointer; border: none; }
 .qrImg { display: block; width: 210px; height: 210px; margin: 0 auto 10px; }
 .dlg .share-go { display: inline-block; border-radius: 99px; padding: 10px 22px; font-size: 17px; font-weight: 800; background: #1f7f50; color: #fff; text-decoration: none; }
 .share-url { direction: ltr; margin-top: 8px; font-size: 12px; color: #6b7a8a; word-break: break-all; }
+
+/* ---------- v3: town name, undo, photo, drive, info extras, creative ---------- */
+.pill.town { font-family: inherit; cursor: pointer; padding: 5px 14px; font-size: 18px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.round.off { opacity: .4; }
+#goal { cursor: pointer; }
+#goal::after { content: '🔈'; position: absolute; bottom: 2px; inset-inline-end: 6px; font-size: 13px; opacity: .6; }
+@media (max-height: 820px) {
+  #cam { display: grid; grid-template-columns: repeat(2, auto); }
+  #cam .gap { display: none; }
+  #topbar { right: 112px; }
+}
+@media (max-height: 820px) and (max-width: 700px) { #topbar { right: 98px; } }
+.info-actions { display: flex; gap: 10px; justify-content: center; margin-top: 10px; }
+.info-actions button { font-size: 28px; background: #f1f5f9; border-radius: 14px; padding: 4px 12px; box-shadow: 0 3px 0 #c9d6e3; }
+.info-actions button.on { background: #ffe680; box-shadow: 0 3px 0 #e0b800; }
+.info-fact { margin-top: 10px; max-width: 280px; font-size: 14px; font-weight: 700; color: #5a6a7a; line-height: 1.35; }
+
+#drivepad { position: fixed; inset: auto 0 12px 0; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 14px; z-index: 6; pointer-events: none; }
+#drivepad button { pointer-events: auto; width: 84px; height: 84px; border-radius: 26px; font-size: 40px; background: rgba(255,255,255,.9); box-shadow: 0 5px 0 #c9d6e3, 0 8px 18px rgba(0,0,0,.2); touch-action: none; }
+#drivepad button.down { transform: translateY(4px); box-shadow: 0 1px 0 #c9d6e3; background: #ffe680; }
+#drivepad .go { background: #c8f7cf; }
+.dp-side { display: flex; gap: 12px; }
+.dp-top { display: flex; gap: 10px; align-self: flex-end; }
+.dp-top button { width: 60px !important; height: 60px !important; font-size: 28px !important; border-radius: 50% !important; }
+@media (max-width: 700px) {
+  #drivepad button { width: 66px; height: 66px; font-size: 30px; }
+  .dp-top { position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%); }
+}
+
+body.snap::after { content: ''; position: fixed; inset: 0; background: #fff; z-index: 20; animation: flash .4s forwards; pointer-events: none; }
+@keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+#photo { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; background: rgba(30,50,80,.55); }
+.polaroid { background: #fff; padding: 14px 14px 18px; border-radius: 10px; transform: rotate(-2deg); box-shadow: 0 14px 40px rgba(0,0,0,.35); animation: popin2 .35s; text-align: center; }
+.polaroid img { display: block; max-width: 78vw; max-height: 62vh; border-radius: 4px; margin-bottom: 12px; }
+.play.small { width: 70px; height: 70px; font-size: 32px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; animation: none; }
+
+.dlg.name { width: min(360px, 92vw); text-align: center; }
+.dlg.name input { width: 100%; font-size: 24px; font-weight: 800; padding: 10px 14px; border-radius: 16px; border: 3px solid #ffd54f; margin: 10px 0 16px; text-align: center; font-family: inherit; color: #3b4a5a; }
+
+.play-row { align-items: center; }
+.play.creative { width: 86px; height: 86px; font-size: 34px; background: #ffd1f0; box-shadow: 0 7px 0 #e38ac4, 0 10px 20px rgba(0,0,0,.2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; animation-delay: .4s; }
+.play.creative small { font-size: 12px; font-weight: 800; color: #8a3b73; margin-top: 2px; }

@@ -3,11 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as M from './models.js';
 import * as S from './sim.js';
 import { initAudio, sfx, setSfx, setMusic } from './audio.js';
-import { t as tr, applyLang, toggleLang } from './i18n.js';
+import { t as tr, applyLang, toggleLang, getLang } from './i18n.js';
+import { createLife } from './life.js';
+import { createDrive } from './drive.js';
 import './parents.js';
 
 const { N } = S;
 const SAVE_KEY = 'happy-town-save-v1';
+const CREATIVE_KEY = 'happy-town-creative-v1';
 const TICK_MS = 1400;
 
 // ---------- renderer, scene, camera ----------
@@ -113,7 +116,7 @@ for (let i = 0; i < 3; i++) {
 // ---------- helpers ----------
 const tilePos = (x, z) => new THREE.Vector3(x - N / 2 + 0.5, 0, z - N / 2 + 0.5);
 
-let state = load() || S.newState();
+let state = load(SAVE_KEY) || S.newState();
 let tool = 'look';
 let speed = 1;
 let paused = false;
@@ -125,6 +128,16 @@ const particles = [];
 const floaters = [];
 const world = new THREE.Group();
 scene.add(world);
+const life = createLife({ scene, world, getState: () => state, tilePos, emoji: (x, z, e, h) => floatEmoji(x, z, e, h), sfx: (n) => sfx(n) });
+life.setEmojiAt((pos, e) => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: M.emojiTexture(e), transparent: true, depthWrite: false }));
+  sp.scale.set(0.5, 0.5, 0.5);
+  sp.position.copy(pos).setY(pos.y + 0.55);
+  sp.renderOrder = 11;
+  scene.add(sp);
+  floaters.push({ s: sp, life: 1.6 });
+});
+const drive = createDrive({ world, camera, getState: () => state, sfx: (n) => sfx(n), onTile: visitTile });
 
 function buildMesh(t, x, z) {
   let o = null;
@@ -134,7 +147,11 @@ function buildMesh(t, x, z) {
       o = M.makeRoad(n, e, s, w, (x * 7 + z * 3) % 4 === 0);
       break;
     }
-    case 'house': o = M.makeHouse(t.lvl || 1, t.seed); o.rotation.y = faceRoad(x, z); break;
+    case 'house':
+      o = M.makeHouse(t.lvl || 1, t.paint ?? t.seed);
+      if (t.deco) o.add(M.makeLanterns([0, 0.45, 0.72, 1.62][t.lvl || 1]));
+      o.rotation.y = faceRoad(x, z);
+      break;
     case 'shop': o = M.makeShop(t.seed); o.rotation.y = faceRoad(x, z); break;
     case 'park': o = M.makePark(); break;
     case 'power': o = M.makeTurbine(); o.rotation.y = 0.6; break;
@@ -200,6 +217,7 @@ function rebuildAll() {
   assigned.clear();
   fires.forEach((f) => world.remove(f));
   fires.clear();
+  life.clear();
 }
 
 // ---------- bubbles (thought icons above buildings) ----------
@@ -239,7 +257,9 @@ function updateBubbles() {
     const t = S.get(state, x, z);
     if (!['house', 'shop', 'school', 'hospital', 'rescue'].includes(t.t)) { if (bubbles[S.idx(x, z)]) setBubble(x, z, null); continue; }
     let e = null;
-    if (t.problems && t.problems.length) e = S.PROBLEMS[t.problems[0]].emoji;
+    if (t.wish) e = '🎁';
+    else if (t.problems && t.problems.length) e = S.PROBLEMS[t.problems[0]].emoji;
+    else if (state.scenario === 'eid' && t.t === 'house' && !t.deco && state.stats.lanterns < 6) e = '🏮';
     else if (t.t === 'house' && t.happy >= 85 && (state.tick + x + z) % 9 === 0) e = '😊';
     setBubble(x, z, e, heightOf(t));
   }
@@ -663,7 +683,10 @@ function selectTool(key) {
 let lastMoney = -1;
 function updateUI() {
   const money = Math.floor(state.money);
-  $('money').textContent = money;
+  $('money').textContent = state.creative ? '∞' : money;
+  const lv = S.levelOf(state.pop);
+  if (state.scenario) $('townName').textContent = S.SCENARIOS[state.scenario].ico + ' ' + tr(S.SCENARIOS[state.scenario].name);
+  else $('townName').textContent = S.LEVELS[lv].ico + ' ' + (state.name || tr(S.LEVELS[lv].name));
   if (lastMoney >= 0 && money > lastMoney + 20) bump('pill-money');
   lastMoney = money;
   $('pop').textContent = state.pop;
@@ -681,8 +704,8 @@ function updateUI() {
     if (b.dataset.locked === 'true' && !locked && started()) { toast('🎉 ' + def.emoji); sfx('grow'); }
     b.dataset.locked = locked;
     b.classList.toggle('locked', locked);
-    b.querySelector('.p').innerHTML = locked ? '🔒' + def.unlock : def.cost ? '🪙' + def.cost : '&nbsp;';
-    b.classList.toggle('poor', !locked && def.cost > state.money);
+    b.querySelector('.p').innerHTML = locked ? '🔒' + def.unlock : def.cost && !state.creative ? '🪙' + def.cost : '&nbsp;';
+    b.classList.toggle('poor', !locked && cost(k) > state.money);
   }
 
   // goal card
@@ -700,7 +723,15 @@ function updateUI() {
   // hint: show the most common problem and pulse the tool that fixes it
   const p = state.topProblem && S.PROBLEMS[state.topProblem];
   for (const k in toolBtns) toolBtns[k].classList.remove('pulse');
-  if (p) {
+  const quest = adventureHint();
+  if (drive.active) {
+    $('hint').classList.add('hidden');
+  } else if (quest && (!p || ['road', 'power', 'water'].indexOf(state.topProblem) < 0)) {
+    $('hint').classList.remove('hidden');
+    $('hintIco').textContent = quest[0];
+    $('hintFix').textContent = S.TOOLS[quest[1]].emoji;
+    toolBtns[quest[1]].classList.add('pulse');
+  } else if (p) {
     $('hint').classList.remove('hidden');
     $('hintIco').textContent = p.emoji;
     const tapFix = (state.topProblem === 'fire' || state.topProblem === 'snow') && !state.grid.some((t) => t.t === 'rescue');
@@ -710,6 +741,17 @@ function updateUI() {
     $('hint').classList.add('hidden');
   }
 }
+// adventures that are about tapping or planting point kids at the right button
+function adventureHint() {
+  const sc = state.scenario, st = state.stats;
+  if (sc === 'kitten' && state.kittens?.length && st.kittens < 6) return ['🐱', 'look'];
+  if (sc === 'gifts' && state.grid.some((t) => t.wish)) return ['🎁', 'look'];
+  if (sc === 'eid' && st.lanterns < 6) return ['🏮', 'look'];
+  if (sc === 'green' && st.planted < 10) return ['🌲', 'tree'];
+  return null;
+}
+const cost = (k) => (state.creative ? 0 : S.TOOLS[k].cost);
+
 function setBar(id, use, cap) {
   const el = $(id);
   const v = cap ? Math.min(1, use / cap) : use ? 1 : 0;
@@ -725,12 +767,12 @@ function shake(id) {
   el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
 }
 let toastTimer = 0;
-function toast(text) {
+function toast(text, ms = 900) {
   const t = $('toast');
   t.textContent = text;
   t.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add('hidden'), 900);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
 function confetti() {
@@ -761,6 +803,7 @@ function checkGoals() {
     state.money += 100;
     sfx('star');
     confetti();
+    life.balloonParty(10);
     const el = $('goal');
     el.classList.remove('done'); void el.offsetWidth; el.classList.add('done');
     save();
@@ -774,6 +817,8 @@ function showWin() {
   $('winStars').textContent = '⭐'.repeat(sc.goals.length);
   $('win').classList.remove('hidden');
   confetti();
+  life.celebrate();
+  if (state.scenario === 'eid') life.fireworks(20);
   sfx('star');
   try {
     const done = JSON.parse(localStorage.getItem(DONE_KEY) || '{}');
@@ -787,8 +832,14 @@ function showWin() {
 function showInfo(x, z) {
   const t = S.get(state, x, z);
   const names = { house: 'Home', shop: 'Shop', park: 'Park', power: 'Wind turbine', water: 'Water tower', hall: 'Town hall', road: 'Road', play: 'Playground', fun: 'Fun fair', school: 'School', hospital: 'Hospital', rescue: 'Rescue station' };
-  if (!names[t.t]) { $('info').classList.add('hidden'); return; }
-  $('infoTitle').textContent = tr(names[t.t]) + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
+  const kind = t.t === 'empty' && t.tree ? 'tree' : t.t;
+  if (kind === 'tree') names.tree = 'Tree';
+  if (!names[kind]) { $('info').classList.add('hidden'); return; }
+  infoAt = [x, z];
+  $('infoTitle').textContent = tr(names[kind]) + (t.t === 'house' ? ` · 👨‍👩‍👧 ${S.RESIDENTS[t.lvl || 1]}` : '');
+  $('infoFact').textContent = '💡 ' + tr(FACTS[kind]);
+  $('infoActions').classList.toggle('hidden', t.t !== 'house');
+  $('infoDeco').classList.toggle('on', !!t.deco);
   const rows = [];
   const need = (emoji, ok) => `<div class="need ${ok ? 'good' : 'bad'}">${emoji}<small>${ok ? '✅' : '❌'}</small></div>`;
   if (t.t === 'house' || t.t === 'shop') {
@@ -813,7 +864,7 @@ function showInfo(x, z) {
     $('infoFace').textContent = t.t === 'school' ? '🏫' : '🏥';
     rows.push(need('🛣️', !pr.includes('road')), need('💡', !pr.includes('power')), need('🚰', !pr.includes('water')));
   } else {
-    $('infoFace').textContent = { park: '🌳', power: '⚡', water: '💧', hall: '🏛️', road: '🛣️', play: '🛝', fun: '🎡', rescue: '🚒' }[t.t];
+    $('infoFace').textContent = { tree: '🌲', park: '🌳', power: '⚡', water: '💧', hall: '🏛️', road: '🛣️', play: '🛝', fun: '🎡', rescue: '🚒' }[t.t];
     if (t.t === 'rescue') rows.push(`<div class="need">🔥 ❄️ 🚒</div>`);
     if (t.t === 'play') rows.push(`<div class="need">😊 +</div>`);
     if (t.t === 'fun') rows.push(`<div class="need">😊 ++</div>`);
@@ -827,6 +878,45 @@ function showInfo(x, z) {
   sfx('pop');
 }
 $('infoClose').onclick = () => $('info').classList.add('hidden');
+let infoAt = null;
+const FACTS = {
+  house: 'Families live in homes. Happy homes grow bigger!',
+  shop: 'Shops sell food and toys. People walk to the shop near them.',
+  park: 'Trees make fresh air and give cool shade on hot days.',
+  tree: 'One big tree can be a home for birds, bees and squirrels.',
+  power: 'Wind turbines turn wind into electricity, with no smoke.',
+  water: 'Water towers stand up high so water can flow down to every tap.',
+  hall: 'The mayor works at the town hall. That is you!',
+  road: 'Cross the road with a grown-up, and look both ways.',
+  play: 'Playing outside makes bodies strong and friends happy.',
+  fun: 'A Ferris wheel goes round and round, slowly and safely.',
+  school: 'At school children learn to read, count and share.',
+  hospital: 'Doctors and nurses help sick people feel better.',
+  rescue: 'Firefighters put out fires and help people who are in danger.',
+};
+// paint a home a new colour, or hang lanterns on it
+$('infoPaint').onclick = () => {
+  if (!infoAt) return;
+  const t = S.get(state, infoAt[0], infoAt[1]);
+  if (t.t !== 'house') return;
+  snapshot(true);
+  t.paint = ((t.paint ?? t.seed) + 1) % 63;
+  refreshTile(infoAt[0], infoAt[1], true);
+  life.sparkle(tilePos(infoAt[0], infoAt[1]), 16, null, 0.5, 0.8);
+  sfx('pop');
+  save();
+};
+$('infoDeco').onclick = () => {
+  if (!infoAt) return;
+  const t = S.get(state, infoAt[0], infoAt[1]);
+  if (t.t !== 'house') return;
+  t.deco = t.deco ? 0 : 1;
+  $('infoDeco').classList.toggle('on', !!t.deco);
+  refreshTile(infoAt[0], infoAt[1], true);
+  sfx(t.deco ? 'heal' : 'click');
+  afterChange();
+  save();
+};
 
 // ---------- input ----------
 const ray = new THREE.Raycaster();
@@ -854,6 +944,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   downAt = { x: ev.clientX, y: ev.clientY };
   if (tool === 'look') return;
   painting = true;
+  strokeSaved = false;
   lastTile = null;
   const t = tileAt(ev);
   if (t) applyTool(t[0], t[1]);
@@ -877,7 +968,8 @@ function endPointer(ev) {
   activePointers.delete(ev.pointerId);
   if (tool === 'look' && downAt && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 8) {
     const t = tileAt(ev);
-    if (t && !rescueTap(t[0], t[1])) showInfo(t[0], t[1]);
+    if (life.pick(ray.ray)) { /* said hello to a person or pet */ }
+    else if (t && !rescueTap(t[0], t[1])) showInfo(t[0], t[1]);
   }
   downAt = null;
   painting = false;
@@ -892,7 +984,7 @@ function updateCursor(t) {
   if (!t || tool === 'look') { cursor.visible = false; return; }
   cursor.visible = true;
   cursor.position.copy(tilePos(t[0], t[1])).setY(0.05);
-  const ok = S.canPlace(state, tool, t[0], t[1]) && S.TOOLS[tool].cost <= state.money;
+  const ok = S.canPlace(state, tool, t[0], t[1]) && cost(tool) <= state.money;
   cursor.material.color.set(tool === 'bulldoze' ? (ok ? '#ff9f43' : '#ffffff') : ok ? '#7dff8a' : '#ff6b6b');
 }
 
@@ -900,6 +992,27 @@ let lastErr = 0;
 // Tapping a fire sprays water, tapping a snowy road clears it
 function rescueTap(x, z) {
   const t = S.get(state, x, z);
+  if (life.takeTreasure(x, z) || life.findKitten(x, z)) { afterChange(); return true; }
+  if (t.wish) {
+    t.wish = 0;
+    state.stats.gifts++;
+    t.happy = Math.min(100, (t.happy ?? 60) + 15);
+    floatEmoji(x, z, '💝', 1.4);
+    life.sparkle(tilePos(x, z), 20, '#ff99c8', 0.8, 1);
+    sfx('heal');
+    afterChange();
+    return true;
+  }
+  if (state.scenario === 'eid' && t.t === 'house' && !t.deco) {
+    t.deco = 1;
+    state.stats.lanterns++;
+    refreshTile(x, z, true);
+    floatEmoji(x, z, '🏮', 1.6);
+    life.sparkle(tilePos(x, z), 24, null, 0.8, 1);
+    sfx('heal');
+    afterChange();
+    return true;
+  }
   if (t.fire > 0) {
     t.hits = (t.hits || 0) + 1;
     puff(x, z, '#64b5f6', 8);
@@ -925,9 +1038,10 @@ function applyTool(x, z) {
   const t = S.get(state, x, z);
   if (tool === 'bulldoze') {
     if (!S.canPlace(state, tool, x, z)) return;
+    snapshot();
     if (t.t === 'empty') { t.tree = 0; }
     else {
-      state.money += Math.floor((S.TOOLS[t.t]?.cost || 0) / 2);
+      if (!state.creative) state.money += Math.floor((S.TOOLS[t.t]?.cost || 0) / 2);
       S.set(state, x, z, { t: 'empty' });
     }
     sfx('bulldoze');
@@ -943,11 +1057,22 @@ function applyTool(x, z) {
     if (tool !== 'road' && performance.now() - lastErr > 400) { sfx('error'); lastErr = performance.now(); }
     return;
   }
-  if (def.cost > state.money) {
+  if (cost(tool) > state.money) {
     if (performance.now() - lastErr > 600) { sfx('error'); shake('pill-money'); toast('🪙❌'); lastErr = performance.now(); }
     return;
   }
-  state.money -= def.cost;
+  snapshot();
+  state.money -= cost(tool);
+  if (tool === 'tree') {
+    t.tree = 1; t.seed = Math.floor(Math.random() * 1000);
+    state.stats.planted++;
+    sfx('pop');
+    puff(x, z, '#74c69d', 8);
+    refreshTile(x, z, true);
+    afterChange();
+    return;
+  }
+  if (tool === 'power') state.stats.turbines++;
   const hadTree = t.tree;
   S.set(state, x, z, { t: tool, lvl: tool === 'house' ? 1 : undefined });
   if (hadTree) puff(x, z, '#74c69d', 8);
@@ -956,6 +1081,28 @@ function applyTool(x, z) {
   refreshTile(x, z, true);
   refreshAround(x, z);
   afterChange();
+}
+
+// ---------- undo ----------
+const undoStack = [];
+let strokeSaved = false;
+function snapshot(force = false) {
+  if (strokeSaved && !force) return; // one undo step per finger stroke
+  strokeSaved = true;
+  undoStack.push({ grid: JSON.stringify(state.grid), money: state.money });
+  if (undoStack.length > 20) undoStack.shift();
+  $('btnUndo').classList.remove('off');
+}
+function undo() {
+  const u = undoStack.pop();
+  if (!u) { sfx('error'); return; }
+  state.grid = JSON.parse(u.grid);
+  state.money = u.money;
+  rebuildAll();
+  afterChange();
+  syncFires(); syncRoadSnow();
+  sfx('undo');
+  $('btnUndo').classList.toggle('off', !undoStack.length);
 }
 
 function afterChange() {
@@ -997,7 +1144,8 @@ $('btnSpeed').onclick = () => {
 $('btnNew').onclick = () => { $('confirm').classList.remove('hidden'); sfx('click'); };
 $('confirmNo').onclick = () => { $('confirm').classList.add('hidden'); sfx('click'); };
 $('confirmYes').onclick = () => {
-  state = state.scenario ? S.makeScenario(state.scenario) : S.newState();
+  state = state.scenario ? S.makeScenario(state.scenario) : state.creative ? newCreative() : S.newState();
+  undoStack.length = 0;
   rebuildAll();
   afterChange();
   save();
@@ -1007,16 +1155,23 @@ $('confirmYes').onclick = () => {
 
 const DONE_KEY = 'happy-town-adventures';
 const started = () => $('start').classList.contains('hidden');
+function newCreative() {
+  const s = S.newState();
+  s.creative = true;
+  return s;
+}
 function startGame(mode) {
   initAudio();
   sfx('star');
-  if (state.scenario || mode !== 'free' || !started()) {
-    if (!state.scenario) save();
-    state = mode === 'free' ? load() || S.newState() : S.makeScenario(mode);
-    rebuildAll();
-    afterChange();
-    syncFires(); syncRoadSnow();
-  }
+  save();
+  state = mode === 'free' ? load(SAVE_KEY) || S.newState()
+    : mode === 'creative' ? load(CREATIVE_KEY) || newCreative()
+      : S.makeScenario(mode);
+  undoStack.length = 0;
+  $('btnUndo').classList.add('off');
+  rebuildAll();
+  afterChange();
+  syncFires(); syncRoadSnow();
   $('start').classList.add('hidden');
   $('win').classList.add('hidden');
   for (const id of ['topbar', 'goal', 'cam', 'toolbar']) $(id).classList.remove('hidden');
@@ -1039,6 +1194,7 @@ function markDone() {
   document.querySelectorAll('.adv').forEach((b) => b.classList.toggle('won', !!done[b.dataset.mode]));
 }
 $('btnPlay').onclick = () => startGame('free');
+$('btnCreative').onclick = () => startGame('creative');
 document.querySelectorAll('.adv').forEach((b) => { b.onclick = () => startGame(b.dataset.mode); });
 $('btnHome').onclick = goMenu;
 $('winMenu').onclick = goMenu;
@@ -1047,17 +1203,107 @@ markDone();
 applyLang();
 $('btnLang').onclick = () => { toggleLang(); sfx('click'); updateUI(); };
 
+// ---------- drive and walk ----------
+function visitTile(x, z) {
+  if (life.takeTreasure(x, z) || life.findKitten(x, z)) { afterChange(); return; }
+  // drive past a home that wishes for a gift to bring it one
+  for (const [dx, dz] of [[0, -1], [1, 0], [0, 1], [-1, 0], [0, 0]]) {
+    const nx = x + dx, nz = z + dz;
+    if (S.inside(nx, nz) && S.get(state, nx, nz).wish) { rescueTap(nx, nz); return; }
+  }
+  for (const p of life.people) if (p.mesh.position.distanceTo(drive.pos) < 0.6) p.hop = 1;
+}
+const PLAY_UI = ['goal', 'cam', 'toolbar', 'hint', 'info'];
+function startDrive(mode) {
+  initAudio();
+  drive.enter(mode, controls.target.clone());
+  controls.enabled = false;
+  cursor.visible = false;
+  overlay.visible = false;
+  for (const id of PLAY_UI) $(id).classList.add('hidden');
+  $('drivepad').classList.remove('hidden');
+  $('dpSwap').textContent = mode === 'car' ? '🚶' : '🚗';
+  sfx(mode === 'car' ? 'honk' : 'hi2');
+}
+function stopDrive() {
+  const p = drive.pos.clone();
+  drive.exit();
+  $('drivepad').classList.add('hidden');
+  for (const id of ['goal', 'cam', 'toolbar']) $(id).classList.remove('hidden');
+  controls.enabled = true;
+  controls.target.copy(p).setY(0);
+  camera.position.copy(p).add(new THREE.Vector3(8, 10, 10));
+  showCoverage(tool);
+  updateUI();
+  sfx('click');
+}
+$('btnDrive').onclick = () => startDrive('car');
+$('dpExit').onclick = stopDrive;
+$('dpHonk').onclick = () => drive.honk();
+$('dpSwap').onclick = () => { const m = drive.mode === 'car' ? 'walk' : 'car'; drive.enter(m); $('dpSwap').textContent = m === 'car' ? '🚶' : '🚗'; sfx('pop'); };
+drive.bindPad($('drivepad'));
+
+// ---------- photo mode ----------
+$('btnPhoto').onclick = () => {
+  sfx('shutter');
+  document.body.classList.add('snap');
+  renderer.render(scene, camera);
+  let url = '';
+  try { url = canvas.toDataURL('image/png'); } catch (e) { /* ignore */ }
+  setTimeout(() => document.body.classList.remove('snap'), 400);
+  if (!url) return;
+  $('photoImg').src = url;
+  const a = $('photoSave');
+  a.href = url;
+  a.download = (state.name || 'happy-town').replace(/[^\w\u0600-\u06FF -]/g, '') + '.png';
+  $('photo').classList.remove('hidden');
+};
+$('photoClose').onclick = () => { $('photo').classList.add('hidden'); sfx('click'); };
+
+// ---------- read the goal out loud ----------
+function speak(text) {
+  const synth = window.speechSynthesis;
+  if (!synth || !text) return;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  const ar = getLang() === 'ar';
+  u.lang = ar ? 'ar-SA' : 'en-US';
+  const v = synth.getVoices().find((x) => x.lang && x.lang.toLowerCase().startsWith(ar ? 'ar' : 'en'));
+  if (v) u.voice = v;
+  u.rate = 0.9; u.pitch = 1.15;
+  synth.speak(u);
+}
+$('goal').onclick = () => { speak($('goalText').textContent); bump('goal'); };
+
+// ---------- town name ----------
+$('pill-town').onclick = () => {
+  if (state.scenario) return;
+  sfx('click');
+  $('nameInput').value = state.name || '';
+  $('nameDlg').showModal();
+};
+$('nameOk').onclick = (e) => {
+  e.preventDefault();
+  state.name = $('nameInput').value.trim().slice(0, 24);
+  $('nameDlg').close();
+  updateUI();
+  save();
+  sfx('star');
+};
+
+$('btnUndo').onclick = undo;
+
 // ---------- save / load ----------
 function save() {
   if (state.scenario) return; // adventures start fresh each time
   try {
-    const grid = state.grid.map((t) => ({ t: t.t, lvl: t.lvl, seed: t.seed, tree: t.tree, happy: t.happy && Math.round(t.happy), grow: t.grow }));
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, grid, v: 1 }));
+    const grid = state.grid.map((t) => ({ t: t.t, lvl: t.lvl, seed: t.seed, tree: t.tree, happy: t.happy && Math.round(t.happy), grow: t.grow, paint: t.paint, deco: t.deco }));
+    localStorage.setItem(state.creative ? CREATIVE_KEY : SAVE_KEY, JSON.stringify({ ...state, grid, v: 1 }));
   } catch (e) { /* storage might be full or blocked; the game still works */ }
 }
-function load() {
+function load(key) {
   try {
-    const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+    const s = JSON.parse(localStorage.getItem(key));
     if (s && s.v === 1 && s.grid && s.grid.length === N * N) return s;
   } catch (e) { /* ignore broken save */ }
   return null;
@@ -1099,8 +1345,17 @@ function frame(ts = 0) {
         else if (e.type === 'burnt') { refreshTile(e.x, e.z, true); puff(e.x, e.z, '#616161', 14); }
         else if (e.type === 'better') { floatEmoji(e.x, e.z, '🙂', 1.3); }
         else if (e.type === 'winter') { toast('❄️☃️❄️'); sfx('whoosh'); }
-        else if (e.type === 'spring') { toast('🌷☀️🌷'); sfx('grow'); }
+        else if (e.type === 'spring') { toast('🌷☀️🌷'); sfx('grow'); life.showRainbow(); }
+        else if (e.type === 'level') {
+          const L = S.LEVELS[e.level];
+          toast(L.ico + ' ' + tr(L.name) + ' 🎉', 2600);
+          life.celebrate();
+          confetti();
+          sfx('star');
+        }
       }
+      // a happy town has fireworks in the evening
+      if (!state.scenario && state.mood >= 75 && state.pop >= 15 && Math.abs(state.time - 0.84) < 0.5 / S.DAY) life.fireworks(8);
       syncFires();
       dispatchAll();
       syncRoadSnow();
@@ -1152,6 +1407,8 @@ function frame(ts = 0) {
   }
   syncCars(dt);
   updateVehicles(dt);
+  life.update(dt, elapsed, paused ? 0 : Math.min(speed, 2), controls.target);
+  drive.update(dt);
   updateSnow(dt);
   for (const f of fires.values()) for (const fl of f.userData.flames) {
     const k = fl.userData.base * (1 + Math.sin(elapsed * 14 + fl.userData.ph) * 0.3);
@@ -1186,6 +1443,12 @@ function frame(ts = 0) {
     b.position.set(Math.cos(a) * r, -0.35 + Math.sin(elapsed * 2 + r) * 0.05, Math.sin(a) * r);
     b.rotation.y = -a;
   }
+  if (drive.active) {
+    updateDayNight();
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (!started) { // slow turn behind the start screen
     const off = camera.position.clone().sub(controls.target);
     off.applyAxisAngle(new THREE.Vector3(0, 1, 0), dt * 0.08);
@@ -1212,4 +1475,4 @@ function easeOutBack(t) {
 requestAnimationFrame(frame);
 
 // let the page tell us it's alive (for automated checks)
-window.__town = { get state() { return state; }, camera, controls, selectTool, startGame, rescueTap, get vehicles() { return vehicles.length; }, applyTool: (x, z) => { lastTile = null; applyTool(x, z); }, step: () => S.step(state), setSpeed: (v) => { speed = v; } };
+window.__town = { life, drive, undo, startDrive, stopDrive, rescueTap, get state() { return state; }, camera, controls, selectTool, startGame, get vehicles() { return vehicles.length; }, applyTool: (x, z) => { lastTile = null; applyTool(x, z); }, step: () => S.step(state), setSpeed: (v) => { speed = v; } };
