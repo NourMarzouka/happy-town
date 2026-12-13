@@ -6,8 +6,8 @@ Build roads and homes, then keep everyone happy with power ⚡, water 💧, shop
 Bubbles above homes show what people need, and the hint card points at the button that fixes it.
 There is no way to lose: a grumpy town just asks for help.
 
-**▶ Play:** https://nourmarzouka.github.io/happy-town/
-**⬇️ Play offline:** [HappyTown.html](https://github.com/NourMarzouka/happy-town/releases/latest/download/HappyTown.html)
+**▶ Play:** https://marzouka-kids.github.io/happy-town/
+**⬇️ Play offline:** [HappyTown.html](https://github.com/Marzouka-kids/happy-town/releases/latest/download/HappyTown.html)
 
 🤍 تصميم: نور الدين صلاح — صدقة جارية عن والديه، غفر الله لهما
 

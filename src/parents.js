@@ -16,7 +16,7 @@ tabs.forEach((tab, i) => tab.addEventListener('click', () => {
   panes.forEach((p, k) => { p.hidden = k !== i; });
 }));
 
-const url = 'https://nourmarzouka.github.io/happy-town/';
+const url = 'https://marzouka-kids.github.io/happy-town/';
 $('shareGo').addEventListener('click', async () => {
   if (navigator.share) {
     try { await navigator.share({ title: t('Happy Town'), url }); return; } catch (e) { if (e.name === 'AbortError') return; }
